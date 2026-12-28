@@ -14,18 +14,35 @@ import {
   Trophy,
   Zap,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { AdminView } from './components/AdminView'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { AuthModal } from './components/AuthModal'
-import { FlashcardsView } from './components/FlashcardsView'
-import { GardenView } from './components/GardenView'
-import { GrammarView } from './components/GrammarView'
-import { LeaderboardView } from './components/LeaderboardView'
 import { MochiCompanionWidget, MochiSvg } from './components/MochiMascot'
-import { PvpArenaView } from './components/PvpArenaView'
 import { RoadmapView } from './components/RoadmapView'
-import { SettingsView } from './components/SettingsView'
-import { StatsView } from './components/StatsView'
+
+const FlashcardsView = lazy(() =>
+  import('./components/FlashcardsView').then((m) => ({ default: m.FlashcardsView })),
+)
+const GrammarView = lazy(() =>
+  import('./components/GrammarView').then((m) => ({ default: m.GrammarView })),
+)
+const PvpArenaView = lazy(() =>
+  import('./components/PvpArenaView').then((m) => ({ default: m.PvpArenaView })),
+)
+const LeaderboardView = lazy(() =>
+  import('./components/LeaderboardView').then((m) => ({ default: m.LeaderboardView })),
+)
+const GardenView = lazy(() =>
+  import('./components/GardenView').then((m) => ({ default: m.GardenView })),
+)
+const StatsView = lazy(() =>
+  import('./components/StatsView').then((m) => ({ default: m.StatsView })),
+)
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView })),
+)
+const AdminView = lazy(() =>
+  import('./components/AdminView').then((m) => ({ default: m.AdminView })),
+)
 import { PLANT_SPECIES } from './data/gamificationData'
 import { tText, translations } from './data/i18n'
 import type {
@@ -231,7 +248,7 @@ export function App() {
         })
           .then((u) => setAuthUser(u))
           .catch(() => {})
-      }, 1200)
+      }, 3000)
     }
   }, [state, authUser?.id])
 
@@ -701,6 +718,13 @@ export function App() {
 
           {/* Page Body */}
           <main className="flex-1 px-4 py-6 sm:px-7">
+            <Suspense
+              fallback={
+                <div className="flex h-48 items-center justify-center rounded-3xl border border-slate-200/70 bg-white/70 text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-900/70">
+                  ⚡ Đang tải phân hệ...
+                </div>
+              }
+            >
             {activeTab === 'roadmap' && (
               <RoadmapView
                 state={state}
@@ -818,6 +842,7 @@ export function App() {
                 }}
               />
             )}
+            </Suspense>
           </main>
         </div>
       </div>

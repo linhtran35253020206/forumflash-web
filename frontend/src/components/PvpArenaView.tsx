@@ -108,6 +108,7 @@ export function PvpArenaView({
 
   const roundStartRef = useRef<number>(Date.now())
   const celebratedMatchRef = useRef<number | null>(null)
+  const pollInFlightRef = useRef<boolean>(false)
 
   useEffect(() => {
     if (initialBandFilter) setBandFilter(initialBandFilter)
@@ -127,7 +128,7 @@ export function PvpArenaView({
     loadHistory()
   }, [loadHistory])
 
-  // Poll live match state when WAITING for player 2 or waiting for human opponent's round answer
+  // Adaptive visibility-aware polling with in-flight deduplication (scales cleanly to 100+ concurrent players)
   useEffect(() => {
     if (!activeMatch) return
     if (activeMatch.status === 'FINISHED' || activeMatch.status === 'CANCELLED') return
@@ -136,7 +137,12 @@ export function PvpArenaView({
       activeMatch.status === 'WAITING' || (!activeMatch.vsBot && activeMatch.status === 'IN_PROGRESS')
     if (!shouldPoll) return
 
-    const timer = window.setInterval(async () => {
+    const intervalMs = activeMatch.status === 'WAITING' ? 2000 : 1400
+
+    const pollOnce = async () => {
+      if (pollInFlightRef.current) return
+      if (typeof document !== 'undefined' && document.hidden) return
+      pollInFlightRef.current = true
       try {
         const updated = await apiGetPvpMatch(activeMatch.id)
         setActiveMatch(updated)
@@ -146,10 +152,21 @@ export function PvpArenaView({
         }
       } catch {
         // ignore transient poll error
+      } finally {
+        pollInFlightRef.current = false
       }
-    }, 1000)
+    }
 
-    return () => window.clearInterval(timer)
+    const timer = window.setInterval(pollOnce, intervalMs)
+    const onVis = () => {
+      if (!document.hidden) void pollOnce()
+    }
+    document.addEventListener('visibilitychange', onVis)
+
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVis)
+    }
   }, [activeMatch, onRefreshUser, loadHistory])
 
   const currentQuestion: PvpQuestionView | undefined = activeMatch?.questions[currentRoundIdx]
