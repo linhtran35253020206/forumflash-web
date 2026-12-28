@@ -1,0 +1,21 @@
+# Java / Maven Backend
+backend/target/
+*.class
+*.jar
+*.war
+hs_err_pid*
+
+# React / Vite Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+*.local
+
+# IDEs & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
+.env

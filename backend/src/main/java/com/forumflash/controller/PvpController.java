@@ -1,0 +1,596 @@
+package com.forumflash.controller;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.forumflash.entity.AppUser;
+import com.forumflash.entity.PvpMatchEntity;
+import com.forumflash.entity.PvpQuestionEntity;
+import com.forumflash.repository.AppUserRepository;
+import com.forumflash.repository.PvpMatchRepository;
+import com.forumflash.repository.PvpQuestionRepository;
+import jakarta.transaction.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.*;
+
+@RestController
+@RequestMapping("/api/pvp")
+public class PvpController {
+
+    private final PvpQuestionRepository questionRepository;
+    private final PvpMatchRepository matchRepository;
+    private final AppUserRepository userRepository;
+    private final ObjectMapper objectMapper;
+    private final SecureRandom random = new SecureRandom();
+
+    public PvpController(
+            PvpQuestionRepository questionRepository,
+            PvpMatchRepository matchRepository,
+            AppUserRepository userRepository,
+            ObjectMapper objectMapper
+    ) {
+        this.questionRepository = questionRepository;
+        this.matchRepository = matchRepository;
+        this.userRepository = userRepository;
+        this.objectMapper = objectMapper;
+    }
+
+    public record CreateMatchRequest(
+            String mode, // MIXED | LISTENING | WRITING
+            String bandFilter, // ALL | 4.5-5.5 | 6.0-6.5 | 7.0-7.5 | 8.0-9.0+
+            Integer totalRounds,
+            Boolean vsBot,
+            String botTier, // BAND_65 | BAND_75 | BAND_90
+            Boolean quickMatchmaking
+    ) {}
+
+    public record JoinPinRequest(String roomPin) {}
+
+    public record SubmitAnswerRequest(
+            int roundIndex,
+            String answer,
+            long elapsedMs
+    ) {}
+
+    public static class RoundAnswerState {
+        public int roundIndex;
+        public String p1Answer;
+        public Boolean p1Correct;
+        public int p1Points;
+        public long p1TimeMs;
+
+        public String p2Answer;
+        public Boolean p2Correct;
+        public int p2Points;
+        public long p2TimeMs;
+    }
+
+    @PostMapping("/create")
+    @Transactional
+    public Map<String, Object> createOrQueueMatch(
+            @AuthenticationPrincipal AppUser user,
+            @RequestBody CreateMatchRequest req
+    ) {
+        if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập");
+
+        String mode = req.mode() != null ? req.mode().toUpperCase() : "MIXED";
+        String bandFilter = req.bandFilter() != null ? req.bandFilter() : "ALL";
+        int rounds = req.totalRounds() != null ? Math.max(4, Math.min(10, req.totalRounds())) : 6;
+        boolean vsBot = Boolean.TRUE.equals(req.vsBot());
+        boolean quickQueue = Boolean.TRUE.equals(req.quickMatchmaking());
+
+        // If quick matchmaking with real players, look for an existing WAITING room first!
+        if (!vsBot && quickQueue) {
+            Optional<PvpMatchEntity> openOpt = matchRepository
+                    .findTopByStatusAndMatchmakingOpenTrueAndPlayer1IdNotOrderByCreatedAtAsc("WAITING", user.getId());
+            if (openOpt.isPresent()) {
+                PvpMatchEntity open = openOpt.get();
+                open.setPlayer2Id(user.getId());
+                open.setPlayer2Name(user.getFullName());
+                open.setPlayer2Avatar(user.getAvatarEmoji());
+                open.setPlayer2EloBefore(user.getEloRating());
+                open.setStatus("IN_PROGRESS");
+                open.setStartedAt(LocalDateTime.now());
+                PvpMatchEntity joined = matchRepository.save(open);
+                return buildMatchView(joined, user);
+            }
+        }
+
+        List<PvpQuestionEntity> selectedQuestions = selectQuestions(mode, bandFilter, rounds);
+        if (selectedQuestions.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chưa có câu hỏi phù hợp trong ngân hàng PvP");
+        }
+
+        PvpMatchEntity match = new PvpMatchEntity();
+        match.setRoomPin(generateUniquePin());
+        match.setMode(mode);
+        match.setBandFilter(bandFilter);
+        match.setTotalRounds(selectedQuestions.size());
+        match.setMatchmakingOpen(quickQueue && !vsBot);
+        match.setPlayer1Id(user.getId());
+        match.setPlayer1Name(user.getFullName());
+        match.setPlayer1Avatar(user.getAvatarEmoji());
+        match.setPlayer1EloBefore(user.getEloRating());
+
+        if (vsBot) {
+            configureBotOpponent(match, req.botTier());
+            match.setStatus("IN_PROGRESS");
+            match.setStartedAt(LocalDateTime.now());
+        } else {
+            match.setStatus("WAITING");
+        }
+
+        List<RoundAnswerState> initialRounds = new ArrayList<>();
+        for (int i = 0; i < selectedQuestions.size(); i++) {
+            RoundAnswerState rs = new RoundAnswerState();
+            rs.roundIndex = i;
+            initialRounds.add(rs);
+        }
+
+        try {
+            match.setQuestionsSnapshotJson(objectMapper.writeValueAsString(selectedQuestions));
+            match.setRoundsStateJson(objectMapper.writeValueAsString(initialRounds));
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Không thể tạo phiên PvP");
+        }
+
+        PvpMatchEntity saved = matchRepository.save(match);
+        return buildMatchView(saved, user);
+    }
+
+    @PostMapping("/join-pin")
+    @Transactional
+    public Map<String, Object> joinByPin(
+            @AuthenticationPrincipal AppUser user,
+            @RequestBody JoinPinRequest req
+    ) {
+        if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập");
+        String pin = req.roomPin() != null ? req.roomPin().trim() : "";
+        PvpMatchEntity match = matchRepository.findByRoomPin(pin)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Không tìm thấy phòng đấu với mã PIN: " + pin));
+
+        if (Objects.equals(match.getPlayer1Id(), user.getId())) {
+            if ("IN_PROGRESS".equals(match.getStatus())) {
+                return buildMatchView(match, user);
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Bạn chính là chủ phòng này! Hãy mở cửa sổ ẩn danh đăng nhập tài khoản thứ 2 để nhập mã PIN, hoặc bấm 'Đấu ngay với AI Rival' trong phòng chờ.");
+        }
+
+        if (!"WAITING".equals(match.getStatus())) {
+            if (Objects.equals(match.getPlayer2Id(), user.getId())) {
+                return buildMatchView(match, user);
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Phòng đấu này đã đủ người hoặc đã kết thúc!");
+        }
+
+        match.setPlayer2Id(user.getId());
+        match.setPlayer2Name(user.getFullName());
+        match.setPlayer2Avatar(user.getAvatarEmoji());
+        match.setPlayer2EloBefore(user.getEloRating());
+        match.setVsBot(false);
+        match.setStatus("IN_PROGRESS");
+        match.setStartedAt(LocalDateTime.now());
+
+        PvpMatchEntity saved = matchRepository.save(match);
+        return buildMatchView(saved, user);
+    }
+
+    @PostMapping("/matches/{matchId}/start-bot")
+    @Transactional
+    public Map<String, Object> convertWaitingRoomToBot(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long matchId,
+            @RequestParam(defaultValue = "BAND_75") String botTier
+    ) {
+        if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập");
+        PvpMatchEntity match = matchRepository.findById(matchId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy phòng đấu"));
+        if (!Objects.equals(match.getPlayer1Id(), user.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chỉ chủ phòng mới có thể bắt đầu với AI");
+        }
+        if ("WAITING".equals(match.getStatus())) {
+            configureBotOpponent(match, botTier);
+            match.setStatus("IN_PROGRESS");
+            match.setStartedAt(LocalDateTime.now());
+            match = matchRepository.save(match);
+        }
+        return buildMatchView(match, user);
+    }
+
+    @GetMapping("/matches/{matchId}")
+    public Map<String, Object> getMatch(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long matchId
+    ) {
+        if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập");
+        PvpMatchEntity match = matchRepository.findById(matchId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy trận đấu"));
+        return buildMatchView(match, user);
+    }
+
+    @PostMapping("/matches/{matchId}/answer")
+    @Transactional
+    public synchronized Map<String, Object> submitAnswer(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long matchId,
+            @RequestBody SubmitAnswerRequest req
+    ) {
+        if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập");
+        PvpMatchEntity match = matchRepository.findById(matchId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy trận đấu"));
+
+        if (!"IN_PROGRESS".equals(match.getStatus())) {
+            return buildMatchView(match, user);
+        }
+
+        boolean isP1 = Objects.equals(match.getPlayer1Id(), user.getId());
+        boolean isP2 = !match.isVsBot() && Objects.equals(match.getPlayer2Id(), user.getId());
+        if (!isP1 && !isP2) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không phải người chơi trong trận này");
+        }
+
+        List<PvpQuestionEntity> questions = parseQuestions(match.getQuestionsSnapshotJson());
+        List<RoundAnswerState> rounds = parseRounds(match.getRoundsStateJson(), questions.size());
+
+        int idx = req.roundIndex();
+        if (idx < 0 || idx >= questions.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vòng đấu không hợp lệ");
+        }
+
+        PvpQuestionEntity q = questions.get(idx);
+        RoundAnswerState rs = rounds.get(idx);
+        String ans = req.answer() != null ? req.answer().trim() : "";
+        long elapsedMs = Math.max(400L, Math.min(q.getTimeLimitSec() * 1000L, req.elapsedMs()));
+
+        boolean correct = checkCorrect(q, ans);
+        int streakBefore = countConsecutiveCorrectBefore(rounds, idx, isP1);
+        int points = correct ? computeKahootPoints(q, elapsedMs, streakBefore) : 0;
+
+        if (isP1 && rs.p1Answer == null) {
+            rs.p1Answer = ans;
+            rs.p1Correct = correct;
+            rs.p1Points = points;
+            rs.p1TimeMs = elapsedMs;
+        } else if (isP2 && rs.p2Answer == null) {
+            rs.p2Answer = ans;
+            rs.p2Correct = correct;
+            rs.p2Points = points;
+            rs.p2TimeMs = elapsedMs;
+        }
+
+        // If playing vs AI Rival, simulate AI Rival's response for this round immediately!
+        if (match.isVsBot() && rs.p2Answer == null) {
+            simulateBotRound(match, q, rs, rounds, idx);
+        }
+
+        recalculateTotals(match, rounds);
+
+        // Check if all rounds completed by both players
+        boolean allDone = rounds.stream().allMatch(r -> r.p1Answer != null && r.p2Answer != null);
+        if (allDone && !"FINISHED".equals(match.getStatus())) {
+            finalizeMatchAndElo(match);
+        }
+
+        try {
+            match.setRoundsStateJson(objectMapper.writeValueAsString(rounds));
+        } catch (Exception ignored) {}
+
+        PvpMatchEntity saved = matchRepository.save(match);
+        return buildMatchView(saved, user);
+    }
+
+    @GetMapping("/history")
+    public List<PvpMatchEntity> myHistory(@AuthenticationPrincipal AppUser user) {
+        if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập");
+        return matchRepository.findTop20ByPlayer1IdOrPlayer2IdOrderByCreatedAtDesc(user.getId(), user.getId());
+    }
+
+    // =========================================================================
+    // Helper Methods
+    // =========================================================================
+
+    private void configureBotOpponent(PvpMatchEntity match, String botTier) {
+        match.setVsBot(true);
+        match.setPlayer2Id(0L);
+        String tier = botTier != null ? botTier : "BAND_75";
+        switch (tier) {
+            case "BAND_65" -> {
+                match.setPlayer2Name("Mochi Challenger (Band 6.5)");
+                match.setPlayer2Avatar("🍡");
+                match.setPlayer2EloBefore(1160);
+            }
+            case "BAND_90" -> {
+                match.setPlayer2Name("Học giả ForumFlash (Band 9.0)");
+                match.setPlayer2Avatar("🦅");
+                match.setPlayer2EloBefore(1760);
+            }
+            default -> {
+                match.setPlayer2Name("Cao thủ Học thuật (Band 7.5)");
+                match.setPlayer2Avatar("🦉");
+                match.setPlayer2EloBefore(1460);
+            }
+        }
+    }
+
+    private void simulateBotRound(
+            PvpMatchEntity match,
+            PvpQuestionEntity q,
+            RoundAnswerState rs,
+            List<RoundAnswerState> rounds,
+            int idx
+    ) {
+        double accuracyChance = match.getPlayer2EloBefore() >= 1700 ? 0.86
+                : (match.getPlayer2EloBefore() >= 1400 ? 0.74 : 0.60);
+        boolean botCorrect = random.nextDouble() < accuracyChance;
+        long minMs = match.getPlayer2EloBefore() >= 1700 ? 3200L : 5200L;
+        long maxMs = Math.min(q.getTimeLimitSec() * 1000L - 1000L, match.getPlayer2EloBefore() >= 1700 ? 9500L : 14500L);
+        long botTimeMs = minMs + (long) (random.nextDouble() * Math.max(1000L, maxMs - minMs));
+
+        String botAns;
+        if ("MCQ".equalsIgnoreCase(q.getQuestionType())) {
+            if (botCorrect) {
+                botAns = String.valueOf(q.getCorrectOptionIndex());
+            } else {
+                int wrong = (q.getCorrectOptionIndex() + 1 + random.nextInt(3)) % 4;
+                botAns = String.valueOf(wrong);
+            }
+        } else {
+            String firstAccepted = q.getAcceptedAnswers() != null ? q.getAcceptedAnswers().split("\\|")[0] : "";
+            botAns = botCorrect ? firstAccepted : (firstAccepted.length() > 2 ? firstAccepted.substring(0, firstAccepted.length() - 1) : "unknown");
+        }
+
+        int botStreak = countConsecutiveCorrectBefore(rounds, idx, false);
+        rs.p2Answer = botAns;
+        rs.p2Correct = botCorrect;
+        rs.p2TimeMs = botTimeMs;
+        rs.p2Points = botCorrect ? computeKahootPoints(q, botTimeMs, botStreak) : 0;
+    }
+
+    private boolean checkCorrect(PvpQuestionEntity q, String userAnswer) {
+        if (userAnswer == null || userAnswer.isBlank() || "__TIMEOUT__".equals(userAnswer)) {
+            return false;
+        }
+        if ("MCQ".equalsIgnoreCase(q.getQuestionType())) {
+            try {
+                return Integer.parseInt(userAnswer.trim()) == q.getCorrectOptionIndex();
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        } else {
+            String normalizedUser = normalizeWord(userAnswer);
+            if (q.getAcceptedAnswers() == null) return false;
+            for (String candidate : q.getAcceptedAnswers().split("\\|")) {
+                if (normalizeWord(candidate).equals(normalizedUser)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private String normalizeWord(String s) {
+        return s == null ? "" : s.trim().toLowerCase().replaceAll("[^a-z0-9\\s-]", "").replaceAll("\\s+", " ");
+    }
+
+    private int countConsecutiveCorrectBefore(List<RoundAnswerState> rounds, int currentIdx, boolean p1) {
+        int streak = 0;
+        for (int i = currentIdx - 1; i >= 0; i--) {
+            Boolean c = p1 ? rounds.get(i).p1Correct : rounds.get(i).p2Correct;
+            if (Boolean.TRUE.equals(c)) streak++;
+            else break;
+        }
+        return streak;
+    }
+
+    private int computeKahootPoints(PvpQuestionEntity q, long elapsedMs, int streakBefore) {
+        double limitMs = Math.max(5000.0, q.getTimeLimitSec() * 1000.0);
+        double ratio = Math.min(1.0, Math.max(0.0, elapsedMs / limitMs));
+        int speedPoints = (int) Math.round(q.getBasePoints() * (1.0 - ratio * 0.45));
+        int comboBonus = streakBefore >= 3 ? 200 : (streakBefore >= 1 ? 100 : 0);
+        return speedPoints + comboBonus;
+    }
+
+    private void recalculateTotals(PvpMatchEntity match, List<RoundAnswerState> rounds) {
+        int p1S = 0, p2S = 0, p1C = 0, p2C = 0;
+        for (RoundAnswerState r : rounds) {
+            p1S += r.p1Points;
+            p2S += r.p2Points;
+            if (Boolean.TRUE.equals(r.p1Correct)) p1C++;
+            if (Boolean.TRUE.equals(r.p2Correct)) p2C++;
+        }
+        match.setPlayer1Score(p1S);
+        match.setPlayer2Score(p2S);
+        match.setPlayer1Correct(p1C);
+        match.setPlayer2Correct(p2C);
+    }
+
+    private void finalizeMatchAndElo(PvpMatchEntity match) {
+        match.setStatus("FINISHED");
+        match.setFinishedAt(LocalDateTime.now());
+
+        double expectedP1 = 1.0 / (1.0 + Math.pow(10.0, (match.getPlayer2EloBefore() - match.getPlayer1EloBefore()) / 400.0));
+        double actualP1;
+        if (match.getPlayer1Score() > match.getPlayer2Score()) {
+            actualP1 = 1.0;
+            match.setWinnerUserId(match.getPlayer1Id());
+        } else if (match.getPlayer1Score() < match.getPlayer2Score()) {
+            actualP1 = 0.0;
+            match.setWinnerUserId(match.isVsBot() ? 0L : match.getPlayer2Id());
+        } else {
+            actualP1 = 0.5;
+            match.setWinnerUserId(null);
+        }
+
+        int kFactor = 32;
+        int deltaP1 = (int) Math.round(kFactor * (actualP1 - expectedP1));
+        if (actualP1 == 1.0 && deltaP1 < 12) deltaP1 = 12;
+        if (actualP1 == 0.0 && deltaP1 > -8) deltaP1 = -8;
+        int deltaP2 = -deltaP1;
+
+        match.setPlayer1EloDelta(deltaP1);
+        match.setPlayer2EloDelta(match.isVsBot() ? 0 : deltaP2);
+
+        userRepository.findById(match.getPlayer1Id()).ifPresent(p1 -> {
+            p1.setEloRating(Math.max(800, p1.getEloRating() + match.getPlayer1EloDelta()));
+            if (actualP1 == 1.0) {
+                p1.setPvpWins(p1.getPvpWins() + 1);
+                p1.setXp(p1.getXp() + 65);
+                p1.setSeeds(p1.getSeeds() + 3);
+                p1.setWaterDrops(p1.getWaterDrops() + 2);
+            } else if (actualP1 == 0.0) {
+                p1.setPvpLosses(p1.getPvpLosses() + 1);
+                p1.setXp(p1.getXp() + 25);
+                p1.setSeeds(p1.getSeeds() + 1);
+            } else {
+                p1.setPvpDraws(p1.getPvpDraws() + 1);
+                p1.setXp(p1.getXp() + 40);
+                p1.setSeeds(p1.getSeeds() + 2);
+            }
+            userRepository.save(p1);
+        });
+
+        if (!match.isVsBot() && match.getPlayer2Id() != null && match.getPlayer2Id() > 0) {
+            double actualP2 = 1.0 - actualP1;
+            userRepository.findById(match.getPlayer2Id()).ifPresent(p2 -> {
+                p2.setEloRating(Math.max(800, p2.getEloRating() + match.getPlayer2EloDelta()));
+                if (actualP2 == 1.0) {
+                    p2.setPvpWins(p2.getPvpWins() + 1);
+                    p2.setXp(p2.getXp() + 65);
+                    p2.setSeeds(p2.getSeeds() + 3);
+                    p2.setWaterDrops(p2.getWaterDrops() + 2);
+                } else if (actualP2 == 0.0) {
+                    p2.setPvpLosses(p2.getPvpLosses() + 1);
+                    p2.setXp(p2.getXp() + 25);
+                    p2.setSeeds(p2.getSeeds() + 1);
+                } else {
+                    p2.setPvpDraws(p2.getPvpDraws() + 1);
+                    p2.setXp(p2.getXp() + 40);
+                    p2.setSeeds(p2.getSeeds() + 2);
+                }
+                userRepository.save(p2);
+            });
+        }
+    }
+
+    private List<PvpQuestionEntity> selectQuestions(String mode, String bandFilter, int count) {
+        List<PvpQuestionEntity> pool = "LISTENING".equalsIgnoreCase(mode) || "WRITING".equalsIgnoreCase(mode)
+                ? new ArrayList<>(questionRepository.findBySkillIgnoreCase(mode))
+                : new ArrayList<>(questionRepository.findAll());
+
+        if (bandFilter != null && !"ALL".equalsIgnoreCase(bandFilter)) {
+            List<PvpQuestionEntity> filtered = pool.stream()
+                    .filter(q -> bandFilter.equalsIgnoreCase(q.getBandLevel()))
+                    .toList();
+            if (filtered.size() >= Math.min(4, count)) {
+                pool = new ArrayList<>(filtered);
+            }
+        }
+        Collections.shuffle(pool, random);
+        return pool.subList(0, Math.min(count, pool.size()));
+    }
+
+    private String generateUniquePin() {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            String pin = String.valueOf(100000 + random.nextInt(900000));
+            if (matchRepository.findByRoomPin(pin).isEmpty()) {
+                return pin;
+            }
+        }
+        return String.valueOf(System.currentTimeMillis()).substring(7);
+    }
+
+    private List<PvpQuestionEntity> parseQuestions(String json) {
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private List<RoundAnswerState> parseRounds(String json, int total) {
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception e) {
+            List<RoundAnswerState> fallback = new ArrayList<>();
+            for (int i = 0; i < total; i++) {
+                RoundAnswerState r = new RoundAnswerState();
+                r.roundIndex = i;
+                fallback.add(r);
+            }
+            return fallback;
+        }
+    }
+
+    private Map<String, Object> buildMatchView(PvpMatchEntity match, AppUser viewer) {
+        List<PvpQuestionEntity> questions = parseQuestions(match.getQuestionsSnapshotJson());
+        List<RoundAnswerState> rounds = parseRounds(match.getRoundsStateJson(), questions.size());
+        boolean isP1 = viewer != null && Objects.equals(match.getPlayer1Id(), viewer.getId());
+        boolean finished = "FINISHED".equals(match.getStatus());
+
+        List<Map<String, Object>> questionViews = new ArrayList<>();
+        for (int i = 0; i < questions.size(); i++) {
+            PvpQuestionEntity q = questions.get(i);
+            RoundAnswerState r = rounds.get(i);
+            boolean viewerAnswered = isP1 ? (r.p1Answer != null) : (r.p2Answer != null);
+            boolean revealAnswer = viewerAnswered || finished;
+
+            Map<String, Object> qm = new LinkedHashMap<>();
+            qm.put("index", i);
+            qm.put("id", q.getId());
+            qm.put("skill", q.getSkill());
+            qm.put("questionType", q.getQuestionType());
+            qm.put("bandLevel", q.getBandLevel());
+            qm.put("promptVi", q.getPromptVi());
+            qm.put("questionText", q.getQuestionText());
+            qm.put("audioScript", q.getAudioScript());
+            qm.put("optionsJson", q.getOptionsJson());
+            qm.put("hintVi", q.getHintVi());
+            qm.put("timeLimitSec", q.getTimeLimitSec());
+            qm.put("basePoints", q.getBasePoints());
+            if (revealAnswer) {
+                qm.put("correctOptionIndex", q.getCorrectOptionIndex());
+                qm.put("acceptedAnswers", q.getAcceptedAnswers());
+                qm.put("explanationVi", q.getExplanationVi());
+            }
+            questionViews.add(qm);
+        }
+
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("id", match.getId());
+        view.put("roomPin", match.getRoomPin());
+        view.put("status", match.getStatus());
+        view.put("mode", match.getMode());
+        view.put("bandFilter", match.getBandFilter());
+        view.put("totalRounds", match.getTotalRounds());
+        view.put("vsBot", match.isVsBot());
+        view.put("viewerRole", isP1 ? "P1" : "P2");
+
+        view.put("player1Id", match.getPlayer1Id());
+        view.put("player1Name", match.getPlayer1Name());
+        view.put("player1Avatar", match.getPlayer1Avatar());
+        view.put("player1EloBefore", match.getPlayer1EloBefore());
+        view.put("player1Score", match.getPlayer1Score());
+        view.put("player1Correct", match.getPlayer1Correct());
+        view.put("player1EloDelta", match.getPlayer1EloDelta());
+
+        view.put("player2Id", match.getPlayer2Id());
+        view.put("player2Name", match.getPlayer2Name());
+        view.put("player2Avatar", match.getPlayer2Avatar());
+        view.put("player2EloBefore", match.getPlayer2EloBefore());
+        view.put("player2Score", match.getPlayer2Score());
+        view.put("player2Correct", match.getPlayer2Correct());
+        view.put("player2EloDelta", match.getPlayer2EloDelta());
+
+        view.put("winnerUserId", match.getWinnerUserId());
+        view.put("questions", questionViews);
+        view.put("rounds", rounds);
+        return view;
+    }
+}

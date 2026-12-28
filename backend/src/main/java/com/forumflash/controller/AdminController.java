@@ -1,0 +1,265 @@
+package com.forumflash.controller;
+
+import com.forumflash.dto.AuthDtos.UserDto;
+import com.forumflash.entity.*;
+import com.forumflash.repository.*;
+import jakarta.transaction.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.*;
+
+@RestController
+@RequestMapping("/api/admin")
+@PreAuthorize("hasRole('ADMIN')")
+public class AdminController {
+
+    private final AppUserRepository userRepository;
+    private final RoadmapStageRepository stageRepository;
+    private final VocabDeckRepository deckRepository;
+    private final VocabCardRepository cardRepository;
+    private final PvpQuestionRepository pvpQuestionRepository;
+    private final PvpMatchRepository pvpMatchRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public AdminController(
+            AppUserRepository userRepository,
+            RoadmapStageRepository stageRepository,
+            VocabDeckRepository deckRepository,
+            VocabCardRepository cardRepository,
+            PvpQuestionRepository pvpQuestionRepository,
+            PvpMatchRepository pvpMatchRepository,
+            PasswordEncoder passwordEncoder
+    ) {
+        this.userRepository = userRepository;
+        this.stageRepository = stageRepository;
+        this.deckRepository = deckRepository;
+        this.cardRepository = cardRepository;
+        this.pvpQuestionRepository = pvpQuestionRepository;
+        this.pvpMatchRepository = pvpMatchRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @GetMapping("/overview")
+    public Map<String, Object> overview() {
+        List<AppUser> users = userRepository.findAll();
+        long activeUsers = users.stream().filter(u -> "ACTIVE".equalsIgnoreCase(u.getStatus())).count();
+
+        Map<String, Long> bandDist = new LinkedHashMap<>();
+        for (AppUser u : users) {
+            bandDist.merge(u.getCurrentBand(), 1L, Long::sum);
+        }
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("totalUsers", users.size());
+        res.put("activeUsers", activeUsers);
+        res.put("totalStages", stageRepository.count());
+        res.put("totalDecks", deckRepository.count());
+        res.put("totalCards", cardRepository.count());
+        res.put("totalPvpQuestions", pvpQuestionRepository.count());
+        res.put("totalPvpMatches", pvpMatchRepository.count());
+        res.put("bandDistribution", bandDist);
+        res.put("recentMatches", pvpMatchRepository.findTop30ByOrderByCreatedAtDesc());
+        return res;
+    }
+
+    // =========================================================================
+    // USER MANAGEMENT
+    // =========================================================================
+    @GetMapping("/users")
+    public List<UserDto> listUsers() {
+        return userRepository.findAll().stream()
+                .sorted(Comparator.comparing(AppUser::getId))
+                .map(UserDto::from)
+                .toList();
+    }
+
+    @PatchMapping("/users/{id}/status")
+    public UserDto updateUserStatus(
+            @AuthenticationPrincipal AppUser admin,
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body
+    ) {
+        AppUser target = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản"));
+        if (Objects.equals(admin.getId(), id)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không thể tự khóa tài khoản Admin đang đăng nhập!");
+        }
+        String status = body.getOrDefault("status", "ACTIVE").toUpperCase();
+        target.setStatus("LOCKED".equals(status) ? "LOCKED" : "ACTIVE");
+        return UserDto.from(userRepository.save(target));
+    }
+
+    @PatchMapping("/users/{id}/role")
+    public UserDto updateUserRole(
+            @AuthenticationPrincipal AppUser admin,
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body
+    ) {
+        AppUser target = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản"));
+        if (Objects.equals(admin.getId(), id)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không thể tự hạ quyền của chính mình!");
+        }
+        String role = body.getOrDefault("role", "USER").toUpperCase();
+        target.setRole("ADMIN".equals(role) ? "ADMIN" : "USER");
+        return UserDto.from(userRepository.save(target));
+    }
+
+    @PostMapping("/users/{id}/reset-password")
+    public Map<String, Object> adminResetPassword(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body
+    ) {
+        AppUser target = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản"));
+        String newPass = body.getOrDefault("newPassword", "Forum@123").trim();
+        if (newPass.length() < 6) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu tối thiểu 6 ký tự");
+        }
+        target.setPasswordHash(passwordEncoder.encode(newPass));
+        userRepository.save(target);
+        return Map.of("success", true, "message", "Đã đặt lại mật khẩu cho " + target.getUsername());
+    }
+
+    @DeleteMapping("/users/{id}")
+    public Map<String, Object> deleteUser(@AuthenticationPrincipal AppUser admin, @PathVariable Long id) {
+        if (Objects.equals(admin.getId(), id)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không thể xóa chính tài khoản Admin đang dùng!");
+        }
+        userRepository.deleteById(id);
+        return Map.of("success", true);
+    }
+
+    // =========================================================================
+    // VOCABULARY DECKS & CARDS MANAGEMENT
+    // =========================================================================
+    @PostMapping("/decks")
+    public VocabDeckEntity createSystemDeck(@RequestBody VocabDeckEntity req) {
+        VocabDeckEntity deck = new VocabDeckEntity();
+        deck.setSlug(req.getSlug() != null && !req.getSlug().isBlank()
+                ? req.getSlug().trim()
+                : "ff-deck-" + System.currentTimeMillis());
+        deck.setStageId(req.getStageId());
+        deck.setBandRange(req.getBandRange() != null ? req.getBandRange() : "6.0-6.5");
+        deck.setLevel(req.getLevel() != null ? req.getLevel() : "B2");
+        deck.setCategory(req.getCategory() != null ? req.getCategory() : "IELTS Core");
+        deck.setTitleVi(req.getTitleVi());
+        deck.setTitleEn(req.getTitleEn() != null && !req.getTitleEn().isBlank() ? req.getTitleEn() : req.getTitleVi());
+        deck.setDescriptionVi(req.getDescriptionVi() != null ? req.getDescriptionVi() : "");
+        deck.setDescriptionEn(req.getDescriptionEn() != null ? req.getDescriptionEn() : "");
+        deck.setColor(req.getColor() != null ? req.getColor() : "emerald");
+        deck.setSystemDeck(true);
+        return deckRepository.save(deck);
+    }
+
+    @PutMapping("/decks/{id}")
+    public VocabDeckEntity updateSystemDeck(@PathVariable Long id, @RequestBody VocabDeckEntity req) {
+        VocabDeckEntity deck = deckRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bộ từ"));
+        if (req.getTitleVi() != null) deck.setTitleVi(req.getTitleVi());
+        if (req.getTitleEn() != null) deck.setTitleEn(req.getTitleEn());
+        if (req.getDescriptionVi() != null) deck.setDescriptionVi(req.getDescriptionVi());
+        if (req.getDescriptionEn() != null) deck.setDescriptionEn(req.getDescriptionEn());
+        if (req.getBandRange() != null) deck.setBandRange(req.getBandRange());
+        if (req.getLevel() != null) deck.setLevel(req.getLevel());
+        if (req.getCategory() != null) deck.setCategory(req.getCategory());
+        if (req.getColor() != null) deck.setColor(req.getColor());
+        if (req.getStageId() != null) deck.setStageId(req.getStageId());
+        return deckRepository.save(deck);
+    }
+
+    @DeleteMapping("/decks/{id}")
+    @Transactional
+    public Map<String, Object> deleteDeck(@PathVariable Long id) {
+        cardRepository.deleteByDeckId(id);
+        deckRepository.deleteById(id);
+        return Map.of("success", true);
+    }
+
+    @PostMapping("/cards")
+    public VocabCardEntity createCard(@RequestBody VocabCardEntity req) {
+        if (req.getDeckId() == null || req.getWord() == null || req.getWord().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cần chọn bộ thẻ và nhập từ vựng");
+        }
+        if (req.getPos() == null || req.getPos().isBlank()) req.setPos("n.");
+        if (req.getIpa() == null) req.setIpa("");
+        if (req.getMeaningEn() == null || req.getMeaningEn().isBlank()) req.setMeaningEn(req.getMeaningVi());
+        if (req.getExampleEn() == null) req.setExampleEn("");
+        if (req.getExampleVi() == null) req.setExampleVi("");
+        if (req.getLevel() == null || req.getLevel().isBlank()) req.setLevel("B2");
+        return cardRepository.save(req);
+    }
+
+    @PutMapping("/cards/{id}")
+    public VocabCardEntity updateCard(@PathVariable Long id, @RequestBody VocabCardEntity req) {
+        VocabCardEntity c = cardRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy thẻ từ"));
+        if (req.getWord() != null) c.setWord(req.getWord());
+        if (req.getPos() != null) c.setPos(req.getPos());
+        if (req.getIpa() != null) c.setIpa(req.getIpa());
+        if (req.getMeaningVi() != null) c.setMeaningVi(req.getMeaningVi());
+        if (req.getMeaningEn() != null) c.setMeaningEn(req.getMeaningEn());
+        if (req.getExampleEn() != null) c.setExampleEn(req.getExampleEn());
+        if (req.getExampleVi() != null) c.setExampleVi(req.getExampleVi());
+        if (req.getCollocations() != null) c.setCollocations(req.getCollocations());
+        if (req.getParaphraseChain() != null) c.setParaphraseChain(req.getParaphraseChain());
+        if (req.getLevel() != null) c.setLevel(req.getLevel());
+        if (req.getBandTag() != null) c.setBandTag(req.getBandTag());
+        if (req.getDeckId() != null) c.setDeckId(req.getDeckId());
+        return cardRepository.save(c);
+    }
+
+    @DeleteMapping("/cards/{id}")
+    public Map<String, Object> deleteCard(@PathVariable Long id) {
+        cardRepository.deleteById(id);
+        return Map.of("success", true);
+    }
+
+    // =========================================================================
+    // PVP 1V1 QUESTION BANK MANAGEMENT
+    // =========================================================================
+    @GetMapping("/pvp-questions")
+    public List<PvpQuestionEntity> listPvpQuestions() {
+        return pvpQuestionRepository.findAll();
+    }
+
+    @PostMapping("/pvp-questions")
+    public PvpQuestionEntity createPvpQuestion(@RequestBody PvpQuestionEntity req) {
+        if (req.getSkill() == null) req.setSkill("WRITING");
+        if (req.getQuestionType() == null) req.setQuestionType("MCQ");
+        if (req.getBandLevel() == null) req.setBandLevel("6.0-6.5");
+        if (req.getTimeLimitSec() <= 0) req.setTimeLimitSec(20);
+        if (req.getBasePoints() <= 0) req.setBasePoints(1000);
+        return pvpQuestionRepository.save(req);
+    }
+
+    @PutMapping("/pvp-questions/{id}")
+    public PvpQuestionEntity updatePvpQuestion(@PathVariable Long id, @RequestBody PvpQuestionEntity req) {
+        PvpQuestionEntity q = pvpQuestionRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy câu hỏi PvP"));
+        q.setSkill(req.getSkill());
+        q.setQuestionType(req.getQuestionType());
+        q.setBandLevel(req.getBandLevel());
+        q.setPromptVi(req.getPromptVi());
+        q.setQuestionText(req.getQuestionText());
+        q.setAudioScript(req.getAudioScript());
+        q.setOptionsJson(req.getOptionsJson());
+        q.setCorrectOptionIndex(req.getCorrectOptionIndex());
+        q.setAcceptedAnswers(req.getAcceptedAnswers());
+        q.setHintVi(req.getHintVi());
+        q.setExplanationVi(req.getExplanationVi());
+        if (req.getTimeLimitSec() > 0) q.setTimeLimitSec(req.getTimeLimitSec());
+        return pvpQuestionRepository.save(q);
+    }
+
+    @DeleteMapping("/pvp-questions/{id}")
+    public Map<String, Object> deletePvpQuestion(@PathVariable Long id) {
+        pvpQuestionRepository.deleteById(id);
+        return Map.of("success", true);
+    }
+}
