@@ -221,37 +221,38 @@ export function MochiCompanionWidget({
   const quotes = lang === 'vi' ? QUOTES_VI : QUOTES_EN
 
   return (
-    <div className="rounded-3xl border border-emerald-200/80 bg-gradient-to-b from-emerald-50/90 via-white to-teal-50/40 p-4 shadow-xs dark:border-emerald-500/20 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/30">
-      <div className="flex items-center gap-3">
+    <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-b from-emerald-50/90 via-white to-teal-50/40 p-3.5 shadow-2xs dark:border-emerald-500/20 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/30">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{tText(lang, 'Bạn đồng hành Mochi', 'Mochi Companion')}</span>
+        </span>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
+          <Heart className="h-3 w-3 fill-current" aria-hidden="true" />
+          {affection}
+        </span>
+      </div>
+
+      <div className="mt-2.5 flex items-center gap-2.5">
         <div
           onClick={handlePet}
           title={tText(lang, 'Chạm để vỗ về Mochi', 'Tap to pet Mochi')}
-          className={`cursor-pointer select-none ${justPetted ? 'animate-mochi-pop' : 'animate-mochi-float'}`}
+          className={`shrink-0 cursor-pointer select-none ${justPetted ? 'animate-mochi-pop' : 'animate-mochi-float'}`}
         >
-          <MochiSvg mood={mood} size={74} />
+          <MochiSvg mood={mood} size={62} />
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              Mochi Companion
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
-              <Heart className="h-3 w-3 fill-current" />
-              {affection}
-            </span>
-          </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            “{quotes[quoteIdx]}”
-          </p>
-        </div>
+        <p className="min-w-0 flex-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+          “{quotes[quoteIdx]}”
+        </p>
       </div>
+
       <button
         type="button"
         onClick={handlePet}
-        className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-white/90 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-800 dark:text-emerald-300 dark:hover:bg-slate-700"
+        className="btn-tactile mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-white/95 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-800 dark:text-emerald-300 dark:hover:bg-slate-700"
       >
-        🍡 {tText(lang, 'Tương tác cùng Mochi', 'Cheer with Mochi')}
+        <Heart className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
+        <span>{tText(lang, 'Cổ vũ cùng Mochi', 'Cheer with Mochi')}</span>
       </button>
     </div>
   )

@@ -11,7 +11,6 @@ export type AppTab =
   | 'garden'
   | 'stats'
   | 'settings'
-  | 'admin'
 export type MemoryRating = 'again' | 'hard' | 'good' | 'easy'
 export type MochiMood = 'happy' | 'excited' | 'studious' | 'proud' | 'sleepy' | 'love'
 
@@ -54,7 +53,7 @@ export interface RoadmapStageDto {
   titleEn: string
   descriptionVi: string
   descriptionEn: string
-  huyForumTipVi: string
+  strategyTipVi: string
   milestonesVi: string
   accentGradient: string
   targetWordCount: number
@@ -125,6 +124,7 @@ export interface GrammarSection {
 export interface GrammarLesson {
   id: string
   level: CefrLevel
+  stageOrder?: number
   order: number
   titleVi: string
   titleEn: string
@@ -272,6 +272,7 @@ export interface PvpMatchView {
   bandFilter: string
   totalRounds: number
   vsBot: boolean
+  isLocalGuestMatch?: boolean
   viewerRole: 'P1' | 'P2'
   player1Id: number
   player1Name: string

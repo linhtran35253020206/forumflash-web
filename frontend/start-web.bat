@@ -2,7 +2,7 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo ======================================================
-echo   Dang khoi dong ForumFlash Study...
+echo   Dang khoi dong LexiArena Study...
 echo   Trinh duyet se tu dong mo khi may chu san sang!
 echo   Nhan Ctrl + C de dung may chu khi khong dung nua.
 echo ======================================================

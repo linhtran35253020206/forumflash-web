@@ -4,6 +4,7 @@ export const GRAMMAR_LESSONS: GrammarLesson[] = [
   {
     id: 'gram-a1-present-simple',
     level: 'A1',
+    stageOrder: 1,
     order: 1,
     titleVi: 'Hiện tại đơn & Trạng từ tần suất',
     titleEn: 'Present Simple & Adverbs of Frequency',
@@ -84,6 +85,7 @@ export const GRAMMAR_LESSONS: GrammarLesson[] = [
   {
     id: 'gram-a2-past-vs-perfect',
     level: 'A2',
+    stageOrder: 2,
     order: 2,
     titleVi: 'Quá khứ đơn vs. Hiện tại hoàn thành',
     titleEn: 'Past Simple vs. Present Perfect',
@@ -116,8 +118,8 @@ export const GRAMMAR_LESSONS: GrammarLesson[] = [
         formula: 'S + have/has + V3/ed   (Dấu hiệu: since + mốc, for + khoảng, already, yet, recently)',
         examples: [
           {
-            en: 'I have learned over 200 new words on ForumFlash so far.',
-            vi: 'Tính đến nay tôi đã học được hơn 200 từ mới trên ForumFlash.',
+            en: 'I have learned over 200 new words on LexiArena so far.',
+            vi: 'Tính đến nay tôi đã học được hơn 200 từ mới trên LexiArena.',
           },
         ],
       },
@@ -156,6 +158,7 @@ export const GRAMMAR_LESSONS: GrammarLesson[] = [
   {
     id: 'gram-b1-conditionals',
     level: 'B1',
+    stageOrder: 3,
     order: 3,
     titleVi: 'Câu điều kiện Loại 1, Loại 2 & Unless',
     titleEn: 'First & Second Conditionals and Unless',
@@ -232,6 +235,7 @@ export const GRAMMAR_LESSONS: GrammarLesson[] = [
   {
     id: 'gram-b2-passive-causative',
     level: 'B2',
+    stageOrder: 4,
     order: 4,
     titleVi: 'Bị động tường thuật & Cấu trúc nhờ vả',
     titleEn: 'Impersonal Passive & Causative Structures',
@@ -308,6 +312,7 @@ export const GRAMMAR_LESSONS: GrammarLesson[] = [
   {
     id: 'gram-c1-participle-clauses',
     level: 'C1',
+    stageOrder: 5,
     order: 5,
     titleVi: 'Mệnh đề quan hệ rút gọn & Mệnh đề phân từ',
     titleEn: 'Reduced Relative & Participle Clauses',
@@ -382,9 +387,92 @@ export const GRAMMAR_LESSONS: GrammarLesson[] = [
     ],
   },
   {
+    id: 'gram-c1plus-nominalization-hedging',
+    level: 'C1',
+    stageOrder: 6,
+    order: 6,
+    titleVi: 'Danh từ hóa & Ngôn ngữ Khách quan (Hedging Band 8.5)',
+    titleEn: 'Nominalization & Academic Hedging (Band 8.0–8.5)',
+    summaryVi: 'Biến mệnh đề dài thành cụm danh từ học thuật súc tích và tránh lỗi tuyệt đối hóa trong Writing Task 2.',
+    summaryEn: 'Transforming wordy clauses into dense academic noun phrases and nuanced hedging.',
+    durationMin: 7,
+    sections: [
+      {
+        headingVi: '1. Danh từ hóa (Nominalization) nâng tầm học thuật',
+        headingEn: '1. Academic Nominalization',
+        contentVi:
+          'Thay vì dùng quá nhiều đại từ nhân xưng và động từ thông thường ("Because people move to cities fast..."), hãy chuyển hành động/tính chất thành Cụm danh từ trung tâm để câu văn cô đọng, khách quan chuẩn Band 8.0+.',
+        contentEn:
+          'Convert conversational verb/adjective clauses into dense academic noun phrases to raise lexical density and objectivity.',
+        formula: 'Mệnh đề (Because S + V + Adv)  →  Cụm danh từ (Adj + Nominalized Noun + of + N)',
+        examples: [
+          {
+            en: 'Rapid urban migration places immense strain on municipal infrastructure.',
+            vi: 'Làn sóng di cư đô thị nhanh chóng đặt áp lực lớn lên cơ sở hạ tầng thành phố.',
+          },
+          {
+            en: 'The proliferation of short-form videos has reshaped adolescent attention spans.',
+            vi: 'Sự bùng nổ của video ngắn đã định hình lại khả năng tập trung của thanh thiếu niên.',
+          },
+        ],
+      },
+      {
+        headingVi: '2. Ngôn ngữ Khách quan & Nhượng bộ (Hedging)',
+        headingEn: '2. Academic Hedging & Concession',
+        contentVi:
+          'Giám khảo IELTS trừ điểm nặng các nhận định vơ đũa cả nắm (100%, everybody, always). Hãy dùng động từ khuyết thiếu (may, tend to), trạng từ (arguably, ostensibly) và cấu trúc Nhượng bộ (Granted, ...; nevertheless, ...).',
+        contentEn:
+          'Avoid sweeping generalizations. Use modal verbs (may, tend to), cautious adverbs (arguably), and concessive transitions (Granted, ...; nevertheless, ...).',
+        formula: 'Granted / Admittedly + [Ý nhượng bộ]; nevertheless + [Luận điểm phản biện + tend to / may]',
+        examples: [
+          {
+            en: 'Granted, tuition subsidies require substantial funding; nevertheless, they tend to yield long-term economic dividends.',
+            vi: 'Đành rằng trợ cấp học phí đòi hỏi ngân sách lớn; tuy nhiên, chúng có xu hướng mang lại lợi ích kinh tế dài hạn.',
+          },
+        ],
+      },
+    ],
+    commonMistakeVi:
+      'Tránh lạm dụng danh từ hóa đến mức câu tối nghĩa, và tuyệt đối không viết "It is undeniable truth that everyone..." trong bài nghị luận học thuật.',
+    commonMistakeEn:
+      'Avoid over-nominalizing simple ideas into jargon, and never use absolute claims like "undeniable truth for everyone".',
+    exercises: [
+      {
+        id: 'ex-c1p-1',
+        question: '______ of renewable energy grids requires coordinated long-term fiscal investment.',
+        options: [
+          'Because governments expand',
+          'The rapid expansion',
+          'Expanding rapidly',
+          'People rapidly expand',
+        ],
+        correctIndex: 1,
+        explanationVi: 'Cần một cụm danh từ học thuật (Nominalization) làm chủ ngữ đi với giới từ "of" và động từ số ít "requires" -> "The rapid expansion".',
+        explanationEn: 'Nominalized subject phrase before "of ... requires" -> "The rapid expansion".',
+      },
+      {
+        id: 'ex-c1p-2',
+        question: 'Unregulated algorithmic feeds ______ polarize public discourse rather than fostering dialogue.',
+        options: ['100% always', 'tend to', 'must definitely', 'never can'],
+        correctIndex: 1,
+        explanationVi: '"Tend to" (có xu hướng) là cấu trúc Hedging chuẩn mực giúp luận điểm khách quan, thuyết phục ở Band 8.0–8.5.',
+        explanationEn: '"Tend to" expresses measured academic hedging rather than an extreme absolute.',
+      },
+      {
+        id: 'ex-c1p-3',
+        question: '______, remote work reduces commuting stress; nevertheless, it may erode spontaneous team mentorship.',
+        options: ['Granted', 'Despite', 'Because', 'Unless'],
+        correctIndex: 0,
+        explanationVi: '"Granted," đứng đầu câu độc lập dùng để mở ý nhượng bộ sắc sảo trước khi phản biện bằng "; nevertheless,".',
+        explanationEn: '"Granted," introduces a concise concessive clause paired with "; nevertheless,".',
+      },
+    ],
+  },
+  {
     id: 'gram-c2-inversion-cleft',
     level: 'C2',
-    order: 6,
+    stageOrder: 7,
+    order: 7,
     titleVi: 'Đảo ngữ học thuật & Câu chẻ nhấn mạnh',
     titleEn: 'Academic Inversion & Cleft Sentences',
     summaryVi: 'Đỉnh cao ngữ pháp Band 8.0–9.0: Đảo ngữ với trạng từ phủ định/giới hạn và câu chẻ tạo điểm nhấn lập luận.',

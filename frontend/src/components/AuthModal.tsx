@@ -1,9 +1,9 @@
-import { KeyRound, Lock, LogIn, Mail, ShieldCheck, Sparkles, UserPlus, X } from 'lucide-react'
+import { AlertCircle, CheckCircle2, KeyRound, Lock, LogIn, Mail, Play, UserPlus, X } from 'lucide-react'
 import { useState } from 'react'
 import { tText } from '../data/i18n'
 import type { AuthUser, Language } from '../types'
 import { apiForgotPassword, apiLogin, apiRegister, apiResetPassword } from '../utils/api'
-import { MochiSvg } from './MochiMascot'
+import { AVATAR_CHOICES, AvatarBadge, LexiArenaLogo } from './BrandIcons'
 
 interface AuthModalProps {
   lang: Language
@@ -12,7 +12,6 @@ interface AuthModalProps {
   onAuthenticated: (user: AuthUser) => void
 }
 
-const AVATARS = ['🍡', '🦉', '🦅', '🦊', '🐼', '🌱', '🎓', '🚀']
 const TARGET_BANDS = ['6.5', '7.0', '7.5', '8.0', '8.5', '9.0']
 
 export function AuthModal({
@@ -35,7 +34,7 @@ export function AuthModal({
   const [regFullName, setRegFullName] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regPassword, setRegPassword] = useState('')
-  const [regAvatar, setRegAvatar] = useState('🍡')
+  const [regAvatar, setRegAvatar] = useState<string>('OWL')
   const [regTargetBand, setRegTargetBand] = useState('7.5')
 
   // Forgot password fields
@@ -45,19 +44,27 @@ export function AuthModal({
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null)
   const [resetNewPass, setResetNewPass] = useState('')
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const performLogin = async (idf: string, pw: string) => {
     setError(null)
     setLoading(true)
     try {
-      const res = await apiLogin({ identifier, password })
+      const res = await apiLogin({ identifier: idf, password: pw })
       onAuthenticated(res.user)
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Đăng nhập thất bại')
+      setError(
+        err instanceof Error
+          ? err.message
+          : tText(lang, 'Đăng nhập thất bại', 'Sign in failed'),
+      )
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    await performLogin(identifier, password)
   }
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -76,7 +83,7 @@ export function AuthModal({
       onAuthenticated(res.user)
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Đăng ký thất bại')
+      setError(err instanceof Error ? err.message : tText(lang, 'Đăng ký thất bại', 'Registration failed'))
     } finally {
       setLoading(false)
     }
@@ -96,7 +103,7 @@ export function AuthModal({
         setOtpCode(res.devOtpCode)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể gửi mã OTP')
+      setError(err instanceof Error ? err.message : tText(lang, 'Không thể gửi mã OTP', 'Failed to send OTP'))
     } finally {
       setLoading(false)
     }
@@ -119,39 +126,42 @@ export function AuthModal({
       setPassword(resetNewPass)
       setMode('login')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Đặt lại mật khẩu thất bại')
+      setError(err instanceof Error ? err.message : tText(lang, 'Đặt lại mật khẩu thất bại', 'Password reset failed'))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+          aria-label={tText(lang, 'Đóng hộp thoại', 'Close modal')}
+          className="absolute top-4 right-4 rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
         >
           <X className="h-5 w-5" />
         </button>
 
         {/* Header */}
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-sm">
-            <MochiSvg mood="excited" size={40} />
-          </div>
+        <div className="flex items-center gap-3.5 pr-8">
+          <LexiArenaLogo size={46} />
           <div>
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {mode === 'login' && tText(lang, 'Đăng nhập ForumFlash', 'Sign In to ForumFlash')}
+              {mode === 'login' && tText(lang, 'Đăng nhập LexiArena', 'Sign In to LexiArena')}
               {mode === 'register' && tText(lang, 'Tạo tài khoản Học viên', 'Create Learner Account')}
               {mode === 'forgot' && tText(lang, 'Khôi phục mật khẩu (OTP)', 'Password Recovery (OTP)')}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               {tText(
                 lang,
-                'Đồng bộ SQL Server • Đấu trường PvP 1v1 • Bảng xếp hạng',
-                'SQL Server Sync • 1v1 PvP Arena • Live Leaderboards',
+                'Đồng bộ tiến độ đám mây & Đua hạng Đấu trường 1v1',
+                'Cloud Progress Sync & Ranked 1v1 Arena',
               )}
             </p>
           </div>
@@ -159,59 +169,42 @@ export function AuthModal({
 
         {/* Mode Switcher Tabs */}
         <div className="mt-5 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-extrabold dark:bg-slate-800">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login')
-              setError(null)
-            }}
-            className={`rounded-xl py-2 transition ${
-              mode === 'login'
-                ? 'bg-white text-emerald-700 shadow-2xs dark:bg-slate-900 dark:text-emerald-300'
-                : 'text-slate-500'
-            }`}
-          >
-            {tText(lang, 'Đăng nhập', 'Login')}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('register')
-              setError(null)
-            }}
-            className={`rounded-xl py-2 transition ${
-              mode === 'register'
-                ? 'bg-white text-emerald-700 shadow-2xs dark:bg-slate-900 dark:text-emerald-300'
-                : 'text-slate-500'
-            }`}
-          >
-            {tText(lang, 'Đăng ký', 'Register')}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('forgot')
-              setError(null)
-            }}
-            className={`rounded-xl py-2 transition ${
-              mode === 'forgot'
-                ? 'bg-white text-emerald-700 shadow-2xs dark:bg-slate-900 dark:text-emerald-300'
-                : 'text-slate-500'
-            }`}
-          >
-            {tText(lang, 'Quên MK', 'Forgot PW')}
-          </button>
+          {(
+            [
+              { id: 'login' as const, vi: 'Đăng nhập', en: 'Sign In' },
+              { id: 'register' as const, vi: 'Đăng ký', en: 'Register' },
+              { id: 'forgot' as const, vi: 'Quên MK', en: 'Reset PW' },
+            ] as const
+          ).map((tb) => (
+            <button
+              key={tb.id}
+              type="button"
+              onClick={() => {
+                setMode(tb.id)
+                setError(null)
+              }}
+              className={`rounded-xl py-2 transition ${
+                mode === tb.id
+                  ? 'bg-white text-emerald-700 shadow-2xs dark:bg-slate-900 dark:text-emerald-300'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              {tText(lang, tb.vi, tb.en)}
+            </button>
+          ))}
         </div>
 
         {error && (
-          <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
-            ⚠️ {error}
+          <div className="mt-4 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
           </div>
         )}
 
         {infoMsg && (
-          <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-            ✅ {infoMsg}
+          <div className="mt-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{infoMsg}</span>
           </div>
         )}
 
@@ -219,7 +212,7 @@ export function AuthModal({
         {mode === 'login' && (
           <form onSubmit={handleLogin} className="mt-4 space-y-3.5">
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
                 {tText(lang, 'Email hoặc Tên đăng nhập', 'Email or Username')}
               </label>
               <div className="relative">
@@ -227,16 +220,17 @@ export function AuthModal({
                 <input
                   type="text"
                   required
+                  autoComplete="username"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="hocvien@forumflash.vn"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  placeholder="ban@email.com"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
                 {tText(lang, 'Mật khẩu', 'Password')}
               </label>
               <div className="relative">
@@ -244,10 +238,11 @@ export function AuthModal({
                 <input
                   type="password"
                   required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
                 />
               </div>
             </div>
@@ -255,43 +250,40 @@ export function AuthModal({
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
+              className="btn-tactile flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
             >
-              <LogIn className="h-4 w-4" />
+              <LogIn className="h-4 w-4" aria-hidden="true" />
               {loading
-                ? tText(lang, 'Đang xác thực SQL Server...', 'Signing in...')
+                ? tText(lang, 'Đang đăng nhập...', 'Signing in...')
                 : tText(lang, 'Đăng nhập ngay', 'Sign In')}
             </button>
 
-            {/* Quick Fill Demo Accounts */}
-            <div className="rounded-2xl border border-slate-200/90 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
-              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold text-slate-500 dark:text-slate-400">
-                <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                {tText(lang, 'Điền nhanh tài khoản có sẵn trong SQL Server:', 'Quick-fill seeded SQL Server accounts:')}
+            {/* Safe Learner Demo Quick Experience (NO Admin exposure anywhere) */}
+            <div className="rounded-2xl border border-slate-200/90 bg-slate-50/90 p-3 dark:border-slate-800 dark:bg-slate-800/60">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                {tText(
+                  lang,
+                  'Muốn thử ngay Phòng đấu PIN & Đồng bộ đám mây mà chưa cần tạo tài khoản?',
+                  'Want to test Cloud Sync & 1v1 PIN rooms right away without registering?',
+                )}
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIdentifier('admin@forumflash.vn')
-                    setPassword('Admin@123')
-                  }}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-extrabold text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Admin (Quản trị)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIdentifier('hocvien@forumflash.vn')
-                    setPassword('User@123')
-                  }}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
-                >
-                  🍡 Học viên mẫu
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  setIdentifier('demo@lexiarena.app')
+                  setPassword('Demo@2026')
+                  void performLogin('demo@lexiarena.app', 'Demo@2026')
+                }}
+                className="btn-tactile mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                {tText(
+                  lang,
+                  'Vào nhanh bằng Tài khoản Học viên Trải nghiệm',
+                  'Instant Sign-In with Demo Learner Account',
+                )}
+              </button>
             </div>
           </form>
         )}
@@ -301,72 +293,76 @@ export function AuthModal({
           <form onSubmit={handleRegister} className="mt-4 space-y-3">
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  Username
+                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {tText(lang, 'Tên đăng nhập', 'Username')}
                 </label>
                 <input
                   type="text"
                   required
                   minLength={3}
+                  autoComplete="username"
                   value={regUsername}
                   onChange={(e) => setRegUsername(e.target.value)}
                   placeholder="linh_ielts90"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
                   {tText(lang, 'Họ và tên', 'Full Name')}
                 </label>
                 <input
                   type="text"
                   required
+                  autoComplete="name"
                   value={regFullName}
                   onChange={(e) => setRegFullName(e.target.value)}
                   placeholder="Trần Khánh Linh"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
                 Email
               </label>
               <input
                 type="email"
                 required
+                autoComplete="email"
                 value={regEmail}
                 onChange={(e) => setRegEmail(e.target.value)}
-                placeholder="ban@ueh.edu.vn"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                placeholder="ban@email.com"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
                 {tText(lang, 'Mật khẩu (tối thiểu 6 ký tự)', 'Password (min 6 chars)')}
               </label>
               <input
                 type="password"
                 required
                 minLength={6}
+                autoComplete="new-password"
                 value={regPassword}
                 onChange={(e) => setRegPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
                   {tText(lang, 'Mục tiêu IELTS', 'Target IELTS Band')}
                 </label>
                 <select
                   value={regTargetBand}
                   onChange={(e) => setRegTargetBand(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 >
                   {TARGET_BANDS.map((b) => (
                     <option key={b} value={b}>
@@ -376,22 +372,23 @@ export function AuthModal({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  Avatar
+                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {tText(lang, 'Huy hiệu đại diện', 'Emblem')}
                 </label>
-                <div className="flex flex-wrap gap-1">
-                  {AVATARS.slice(0, 5).map((em) => (
+                <div className="flex flex-wrap gap-1.5">
+                  {AVATAR_CHOICES.slice(0, 4).map((av) => (
                     <button
-                      key={em}
+                      key={av.code}
                       type="button"
-                      onClick={() => setRegAvatar(em)}
-                      className={`h-8 w-8 rounded-lg border text-base ${
-                        regAvatar === em
-                          ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/20'
-                          : 'border-slate-200 dark:border-slate-700'
+                      onClick={() => setRegAvatar(av.code)}
+                      title={tText(lang, av.labelVi, av.labelEn)}
+                      className={`rounded-xl p-0.5 transition ${
+                        regAvatar === av.code
+                          ? 'ring-2 ring-emerald-500 ring-offset-1 dark:ring-offset-slate-900'
+                          : 'opacity-70 hover:opacity-100'
                       }`}
                     >
-                      {em}
+                      <AvatarBadge avatar={av.code} size="sm" />
                     </button>
                   ))}
                 </div>
@@ -401,11 +398,11 @@ export function AuthModal({
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
+              className="btn-tactile flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
             >
-              <UserPlus className="h-4 w-4" />
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
               {loading
-                ? tText(lang, 'Đang lưu vào SQL Server...', 'Creating account...')
+                ? tText(lang, 'Đang khởi tạo...', 'Creating account...')
                 : tText(lang, 'Đăng ký tài khoản', 'Create Account')}
             </button>
           </form>
@@ -416,15 +413,15 @@ export function AuthModal({
           <div className="mt-4 space-y-3.5">
             {!otpStep ? (
               <form onSubmit={handleRequestOtp} className="space-y-3.5">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                   {tText(
                     lang,
-                    'Nhập email đã đăng ký để hệ thống tạo mã xác thực OTP 6 chữ số trong SQL Server (hiệu lực 15 phút).',
-                    'Enter your registered email to generate a 6-digit OTP recovery code in SQL Server.',
+                    'Nhập email đã đăng ký để nhận mã xác thực OTP 6 chữ số (có hiệu lực trong 15 phút).',
+                    'Enter your registered email to receive a 6-digit OTP recovery code (valid for 15 minutes).',
                   )}
                 </p>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
                     {tText(lang, 'Email tài khoản', 'Registered Email')}
                   </label>
                   <input
@@ -432,16 +429,16 @@ export function AuthModal({
                     required
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder="hocvien@forumflash.vn"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    placeholder="ban@email.com"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-sm font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  className="btn-tactile flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-sm font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50"
                 >
-                  <KeyRound className="h-4 w-4" />
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
                   {loading
                     ? tText(lang, 'Đang tạo mã OTP...', 'Generating OTP...')
                     : tText(lang, 'Nhận mã khôi phục OTP', 'Send 6-Digit OTP')}
@@ -451,14 +448,16 @@ export function AuthModal({
               <form onSubmit={handleResetPassword} className="space-y-3.5">
                 {devOtpHint && (
                   <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
-                    <div className="font-extrabold">🔑 Mã OTP khôi phục (Local Dev Mode):</div>
-                    <div className="mt-1 font-mono text-lg font-black tracking-widest text-amber-700 dark:text-amber-300">
+                    <div className="font-extrabold">
+                      {tText(lang, 'Mã OTP xác thực của bạn:', 'Your verification OTP code:')}
+                    </div>
+                    <div className="mt-1 font-mono text-lg font-black tracking-widest tabular-nums text-amber-700 dark:text-amber-300">
                       {devOtpHint}
                     </div>
                   </div>
                 )}
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
                     {tText(lang, 'Mã OTP 6 chữ số', '6-Digit OTP Code')}
                   </label>
                   <input
@@ -471,7 +470,7 @@ export function AuthModal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
                     {tText(lang, 'Mật khẩu mới (tối thiểu 6 ký tự)', 'New Password (min 6 chars)')}
                   </label>
                   <input
@@ -495,7 +494,7 @@ export function AuthModal({
                   <button
                     type="submit"
                     disabled={loading}
-                    className="flex-1 rounded-2xl bg-emerald-600 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50"
+                    className="btn-tactile flex-1 rounded-2xl bg-emerald-600 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50"
                   >
                     {loading
                       ? tText(lang, 'Đang cập nhật...', 'Resetting...')

@@ -1,5 +1,5 @@
 import confetti from 'canvas-confetti'
-import { Award, CheckCircle2, Compass, X } from 'lucide-react'
+import { Award, CheckCircle2, Compass, Lightbulb, X } from 'lucide-react'
 import { useState } from 'react'
 import { PLACEMENT_QUESTIONS } from '../data/gamificationData'
 import { tText } from '../data/i18n'
@@ -88,8 +88,8 @@ export function PlacementModal({ lang, onClose, onFinishPlacement }: PlacementMo
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
               {tText(
                 lang,
-                `Bạn trả lời đúng ${score}/${PLACEMENT_QUESTIONS.length} câu! Đã cộng +60 XP, +3 Hạt giống 🌱 và cập nhật lộ trình gợi ý.`,
-                `You scored ${score}/${PLACEMENT_QUESTIONS.length}! Earned +60 XP, +3 Seeds 🌱 and updated your recommended level.`,
+                `Bạn trả lời đúng ${score}/${PLACEMENT_QUESTIONS.length} câu! Đã cộng +60 XP, +3 Hạt giống và cập nhật lộ trình gợi ý.`,
+                `You scored ${score}/${PLACEMENT_QUESTIONS.length}! Earned +60 XP, +3 Seeds and updated your recommended level.`,
               )}
             </p>
             <button
@@ -157,8 +157,9 @@ export function PlacementModal({ lang, onClose, onFinishPlacement }: PlacementMo
             </div>
 
             {selectedOpt !== null && (
-              <div className="rounded-2xl bg-slate-100 p-3.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                💡 {tText(lang, current.explanationVi, current.explanationEn)}
+              <div className="flex items-start gap-2 rounded-2xl bg-slate-100 p-3.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                <span>{tText(lang, current.explanationVi, current.explanationEn)}</span>
               </div>
             )}
 

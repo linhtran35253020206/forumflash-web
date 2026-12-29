@@ -83,9 +83,9 @@ export const MOCHI_STORIES: MochiStory[] = [
     titleVi: 'Chương 1: Chiếc Ba Lô Nhỏ Của Mochi',
     titleEn: 'Chapter 1: Mochi’s Little Backpack',
     storyVi:
-      'Ngày đầu tiên đến thư viện ForumFlash, Mochi chỉ mang theo một cuốn sổ nhỏ và ba hạt giống xanh. Mochi nhận ra: không cần học hết cả cuốn từ điển trong một đêm — chỉ cần mỗi ngày gieo 5 từ mới là khu vườn đã bắt đầu rì rào!',
+      'Ngày đầu tiên đến thư viện LexiArena, Mochi chỉ mang theo một cuốn sổ nhỏ và ba hạt giống xanh. Mochi nhận ra: không cần học hết cả cuốn từ điển trong một đêm — chỉ cần mỗi ngày gieo 5 từ mới là khu vườn đã bắt đầu rì rào!',
     storyEn:
-      'On Mochi’s first day at the ForumFlash library, Mochi carried only a tiny notebook and three green seeds. Mochi realized: you never need to memorize a whole dictionary overnight—five words a day already start a whispering garden!',
+      'On Mochi’s first day at the LexiArena library, Mochi carried only a tiny notebook and three green seeds. Mochi realized: you never need to memorize a whole dictionary overnight—five words a day already start a whispering garden!',
     mood: 'happy',
   },
   {

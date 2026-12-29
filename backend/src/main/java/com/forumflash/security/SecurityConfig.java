@@ -39,9 +39,11 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/api/health", "/api/auth/register", "/api/auth/login",
+                        .requestMatchers("/api/health", "/api/analytics/heartbeat",
+                                "/api/auth/register", "/api/auth/login",
                                 "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/curriculum/**", "/api/leaderboard/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/curriculum/**", "/api/leaderboard/**",
+                                "/api/pvp/practice-questions").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )

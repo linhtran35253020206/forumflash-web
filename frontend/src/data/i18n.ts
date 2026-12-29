@@ -2,18 +2,22 @@ import type { Language } from '../types'
 
 export const translations = {
   vi: {
-    appName: 'ForumFlash',
-    appTagline: 'Lộ trình IELTS 0 → 9.0+ chuẩn Huy Forum • Đấu trường PvP 1v1',
+    appName: 'LexiArena',
+    appTagline: 'Học viện Từ vựng IELTS 0 → 9.0+ • Đấu trường Đối kháng 1v1',
+    navGroups: {
+      learn: 'Học tập',
+      compete: 'Thi đấu',
+      personal: 'Cá nhân',
+    },
     nav: {
       roadmap: 'Lộ trình 0–9.0+',
       flashcards: 'Kho Từ vựng',
       grammar: 'Ngữ pháp',
-      pvp: 'Đấu PvP 1v1',
+      pvp: 'Đấu trường 1v1',
       leaderboard: 'Bảng xếp hạng',
       garden: 'Vườn Mochi',
-      stats: 'Tiến độ',
-      settings: 'Tài khoản & Cài đặt',
-      admin: 'Quản trị Admin',
+      stats: 'Tiến độ học',
+      settings: 'Tài khoản',
     },
     statsBar: {
       streak: 'Chuỗi ngày',
@@ -38,18 +42,22 @@ export const translations = {
     },
   },
   en: {
-    appName: 'ForumFlash',
-    appTagline: 'IELTS 0 → 9.0+ Huy Forum Roadmap • 1v1 PvP Arena',
+    appName: 'LexiArena',
+    appTagline: 'IELTS 0 → 9.0+ Academic Lexicon • Live 1v1 PvP Arena',
+    navGroups: {
+      learn: 'Academy',
+      compete: 'Competition',
+      personal: 'Personal',
+    },
     nav: {
       roadmap: 'IELTS 0–9.0+ Map',
       flashcards: 'Vocabulary',
       grammar: 'Grammar',
-      pvp: '1v1 PvP Arena',
+      pvp: '1v1 Arena',
       leaderboard: 'Leaderboards',
       garden: 'Mochi Garden',
-      stats: 'Analytics',
-      settings: 'Account & Settings',
-      admin: 'Admin Portal',
+      stats: 'Progress',
+      settings: 'Account',
     },
     statsBar: {
       streak: 'Day Streak',

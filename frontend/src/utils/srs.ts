@@ -32,29 +32,40 @@ export function computeNextCardProgress(
     intervalDays = 0
     ease = Math.max(1.3, ease - 0.2)
     status = 'learning'
-    nextReviewAt = now + 5 * MINUTE_MS
+    nextReviewAt = now + 10 * MINUTE_MS
   } else if (rating === 'hard') {
     repetitions = Math.max(1, repetitions)
-    intervalDays = prev.intervalDays <= 0 ? 1 : Math.max(1, Math.round(prev.intervalDays * 1.2))
+    intervalDays =
+      prev.intervalDays <= 0
+        ? 1
+        : Math.max(prev.intervalDays + 1, Math.round(prev.intervalDays * 1.25))
     ease = Math.max(1.3, ease - 0.15)
     status = 'review'
     nextReviewAt = now + intervalDays * DAY_MS
   } else if (rating === 'good') {
     repetitions += 1
-    if (repetitions === 1) {
-      intervalDays = 1
-    } else if (repetitions === 2) {
+    if (repetitions === 1 || prev.intervalDays <= 0) {
       intervalDays = 3
+    } else if (repetitions === 2) {
+      intervalDays = Math.max(7, prev.intervalDays + 3)
     } else {
-      intervalDays = Math.max(4, Math.round(prev.intervalDays * ease))
+      const hardNext = Math.max(prev.intervalDays + 1, Math.round(prev.intervalDays * 1.25))
+      intervalDays = Math.max(hardNext + 2, Math.round(prev.intervalDays * ease))
     }
     status = intervalDays >= 7 ? 'mastered' : 'review'
     nextReviewAt = now + intervalDays * DAY_MS
   } else {
     // easy
     repetitions += 1
-    intervalDays =
-      prev.intervalDays <= 0 ? 4 : Math.max(5, Math.round(prev.intervalDays * ease * 1.35))
+    if (prev.intervalDays <= 0) {
+      intervalDays = 7
+    } else {
+      const goodNext =
+        repetitions === 2
+          ? Math.max(7, prev.intervalDays + 3)
+          : Math.max(prev.intervalDays + 3, Math.round(prev.intervalDays * ease))
+      intervalDays = Math.max(goodNext + 4, Math.round(prev.intervalDays * ease * 1.4))
+    }
     ease = Math.min(3.2, ease + 0.15)
     status = 'mastered'
     nextReviewAt = now + intervalDays * DAY_MS
@@ -78,7 +89,7 @@ export function previewNextIntervalLabel(
   lang: Language,
 ): string {
   if (rating === 'again') {
-    return lang === 'vi' ? '5 phút' : '5 min'
+    return lang === 'vi' ? '10 phút' : '10 min'
   }
   const simulated = computeNextCardProgress(existing, existing?.cardId ?? 'preview', rating, 0)
   const d = simulated.intervalDays

@@ -70,6 +70,11 @@ public class PvpController {
         public long p2TimeMs;
     }
 
+    @GetMapping("/practice-questions")
+    public List<PvpQuestionEntity> practiceQuestions() {
+        return questionRepository.findAll();
+    }
+
     @PostMapping("/create")
     @Transactional
     public Map<String, Object> createOrQueueMatch(
@@ -307,12 +312,12 @@ public class PvpController {
                 match.setPlayer2EloBefore(1160);
             }
             case "BAND_90" -> {
-                match.setPlayer2Name("Học giả ForumFlash (Band 9.0)");
+                match.setPlayer2Name("Đại Kiện Tướng LexiArena (Band 9.0)");
                 match.setPlayer2Avatar("🦅");
                 match.setPlayer2EloBefore(1760);
             }
             default -> {
-                match.setPlayer2Name("Cao thủ Học thuật (Band 7.5)");
+                match.setPlayer2Name("Học giả Học thuật (Band 7.5)");
                 match.setPlayer2Avatar("🦉");
                 match.setPlayer2EloBefore(1460);
             }

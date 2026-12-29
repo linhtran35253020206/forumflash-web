@@ -142,8 +142,8 @@ public class CurriculumController {
         deck.setCategory(req.category() != null && !req.category().isBlank() ? req.category() : "Personal Deck");
         deck.setTitleVi(req.titleVi().trim());
         deck.setTitleEn(req.titleEn() != null && !req.titleEn().isBlank() ? req.titleEn().trim() : req.titleVi().trim());
-        deck.setDescriptionVi(req.descriptionVi() != null ? req.descriptionVi() : "Bộ từ vựng cá nhân lưu trên SQL Server");
-        deck.setDescriptionEn(req.descriptionEn() != null ? req.descriptionEn() : "Personal vocabulary deck stored in SQL Server");
+        deck.setDescriptionVi(req.descriptionVi() != null ? req.descriptionVi() : "Bộ từ vựng cá nhân đồng bộ đám mây");
+        deck.setDescriptionEn(req.descriptionEn() != null ? req.descriptionEn() : "Personal vocabulary deck synced to Cloud");
         deck.setColor(req.color() != null ? req.color() : "emerald");
         deck.setSystemDeck(false);
         deck.setOwnerUserId(user.getId());

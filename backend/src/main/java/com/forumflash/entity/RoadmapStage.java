@@ -41,8 +41,8 @@ public class RoadmapStage {
     private String descriptionEn;
 
     @Nationalized
-    @Column(columnDefinition = "NVARCHAR(MAX)")
-    private String huyForumTipVi;
+    @Column(name = "strategy_tip_vi", columnDefinition = "NVARCHAR(MAX)")
+    private String strategyTipVi;
 
     @Nationalized
     @Column(columnDefinition = "NVARCHAR(MAX)")
@@ -72,8 +72,8 @@ public class RoadmapStage {
     public void setDescriptionVi(String descriptionVi) { this.descriptionVi = descriptionVi; }
     public String getDescriptionEn() { return descriptionEn; }
     public void setDescriptionEn(String descriptionEn) { this.descriptionEn = descriptionEn; }
-    public String getHuyForumTipVi() { return huyForumTipVi; }
-    public void setHuyForumTipVi(String huyForumTipVi) { this.huyForumTipVi = huyForumTipVi; }
+    public String getStrategyTipVi() { return strategyTipVi; }
+    public void setStrategyTipVi(String strategyTipVi) { this.strategyTipVi = strategyTipVi; }
     public String getMilestonesVi() { return milestonesVi; }
     public void setMilestonesVi(String milestonesVi) { this.milestonesVi = milestonesVi; }
     public String getAccentGradient() { return accentGradient; }

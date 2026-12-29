@@ -161,11 +161,11 @@ public class PvpSeedData {
                 "'Sustainable urban development' (phát triển đô thị bền vững) là cụm danh từ học thuật ăn điểm trực tiếp ở tiêu chí Lexical Resource."));
 
         q.add(writeFill("7.0-7.5",
-                "✍️ [Chuỗi Paraphrase Huy Forum] Điền động từ C1 chuẩn xác mang nghĩa 'giảm nhẹ tác động tiêu cực':",
+                "✍️ [Chuỗi Paraphrase Học thuật] Điền động từ C1 chuẩn xác mang nghĩa 'giảm nhẹ tác động tiêu cực':",
                 "Early warning systems and coastal mangroves can ______ the destructive impact of typhoons.",
                 "mitigate|alleviate",
                 "v. (m_______ — giảm thiểu rủi ro/tác hại)",
-                "Theo phương pháp Huy Forum: 'mitigate' đi chuẩn xác với 'impact / risk / damage / effects' để thay cho 'reduce' ở Band 7.5–8.5."));
+                "Chiến thuật Học thuật: 'mitigate' đi chuẩn xác với 'impact / risk / damage / effects' để thay cho 'reduce' ở Band 7.5–8.5."));
 
         q.add(writeFill("7.0-7.5",
                 "✍️ Điền động từ C1 mang nghĩa 'làm trầm trọng thêm' vấn đề bất bình đẳng:",
@@ -234,11 +234,11 @@ public class PvpSeedData {
                 "'However' là trạng từ liên kết, không phải liên từ nên phải đứng sau dấu chấm phẩy (; however,). Câu 'Although... yet' thừa từ, còn 'Despite' không cộng trực tiếp mệnh đề S+V."));
 
         q.add(writeMcq("7.0-7.5",
-                "✍️ [Phương pháp Huy Forum] Tránh lạm dụng từ sai ngữ cảnh! Câu nào dùng từ 'mitigate' ĐÚNG chuẩn?",
+                "✍️ [Tư duy Ngữ cảnh C1] Tránh lạm dụng từ sai ngữ cảnh! Câu nào dùng từ 'mitigate' ĐÚNG chuẩn?",
                 "Từ 'mitigate' chỉ đi với danh từ mang sắc thái tiêu cực (rủi ro/thiệt hại). Câu nào dùng ĐÚNG?",
                 "[\"Regular exercise helps mitigate a person's body weight quickly.\",\"Green roofs help mitigate the urban heat island effect.\",\"Online shopping mitigates the number of traditional stores.\",\"The company mitigated its product prices by twenty percent.\"]",
                 1,
-                "Chuẩn Huy Forum: Không dùng 'mitigate' thay bừa cho 'reduce' khi nói về cân nặng, số lượng cửa hàng hay giá bán! 'Mitigate' chỉ đi với tác hại/vấn đề xấu như 'the urban heat island effect'."));
+                "Chuẩn ngữ cảnh C1: Không dùng 'mitigate' thay bừa cho 'reduce' khi nói về cân nặng, số lượng cửa hàng hay giá bán! 'Mitigate' chỉ đi với tác hại/vấn đề xấu như 'the urban heat island effect'."));
 
         q.add(writeMcq("7.0-7.5",
                 "✍️ Chọn câu rút gọn Mệnh đề phân từ (Participle Clause) chuẩn Band 7.5+ (không mắc lỗi lệch chủ ngữ):",

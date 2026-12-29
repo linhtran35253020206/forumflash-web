@@ -25,7 +25,7 @@ public class HealthController {
     public Map<String, Object> health() {
         return Map.of(
                 "status", "UP",
-                "database", "SQL Server (ForumFlashDB)",
+                "database", "LexiArena Cloud / SQL Database",
                 "usersCount", userRepository.count(),
                 "cardsCount", cardRepository.count(),
                 "serverTime", LocalDateTime.now().toString()

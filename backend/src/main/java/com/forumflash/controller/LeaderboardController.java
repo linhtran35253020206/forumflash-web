@@ -52,9 +52,12 @@ public class LeaderboardController {
     }
 
     private List<LeaderboardEntryDto> mapEntries(List<AppUser> users) {
-        return java.util.stream.IntStream.range(0, users.size())
+        List<AppUser> learners = users.stream()
+                .filter(u -> !"ADMIN".equalsIgnoreCase(u.getRole()))
+                .toList();
+        return java.util.stream.IntStream.range(0, learners.size())
                 .mapToObj(idx -> {
-                    AppUser u = users.get(idx);
+                    AppUser u = learners.get(idx);
                     return new LeaderboardEntryDto(
                             idx + 1,
                             u.getId(),

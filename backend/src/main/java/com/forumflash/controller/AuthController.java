@@ -187,9 +187,9 @@ public class AuthController {
             try {
                 SimpleMailMessage mail = new SimpleMailMessage();
                 mail.setTo(email);
-                mail.setSubject("[ForumFlash IELTS] Mã xác nhận khôi phục mật khẩu");
+                mail.setSubject("[LexiArena IELTS] Mã xác nhận khôi phục mật khẩu");
                 mail.setText("Xin chào " + user.getFullName() + ",\n\nMã OTP đặt lại mật khẩu của bạn là: "
-                        + otp + "\nMã có hiệu lực trong 15 phút.\n\nTrân trọng,\nĐội ngũ ForumFlash");
+                        + otp + "\nMã có hiệu lực trong 15 phút.\n\nTrân trọng,\nĐội ngũ LexiArena");
                 mailSender.send(mail);
                 emailSent = true;
             } catch (Exception ignored) {
@@ -202,7 +202,7 @@ public class AuthController {
         resp.put("emailSent", emailSent);
         resp.put("message", emailSent
                 ? "Mã OTP 6 chữ số đã được gửi tới email của bạn (hiệu lực 15 phút)."
-                : "Đã tạo mã OTP khôi phục trong SQL Server (hiệu lực 15 phút).");
+                : "Đã tạo mã OTP khôi phục trên hệ thống (hiệu lực 15 phút).");
         if (exposeDevOtp && !emailSent) {
             resp.put("devOtpCode", otp);
         }

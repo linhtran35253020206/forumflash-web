@@ -8,7 +8,7 @@ import type {
   VocabDeck,
 } from '../types'
 
-const TOKEN_KEY = 'forumflash_jwt_token_v1'
+const TOKEN_KEY = 'lexiarena_jwt_token_v2'
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api'
 
 export function getAuthToken(): string | null {
@@ -55,7 +55,82 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 // ============================================================================
-// AUTHENTICATION & USER PROFILE (SQL SERVER)
+// REAL-TIME VISITOR HEARTBEAT & TRAFFIC ANALYTICS
+// ============================================================================
+const VISITOR_KEY = 'lexiarena_visitor_id_v1'
+const SESSION_KEY = 'lexiarena_session_id_v1'
+
+function randomId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+}
+
+export function detectVisitorClientInfo(): {
+  visitorId: string
+  sessionId: string
+  deviceType: string
+  browser: string
+  referrer: string
+} {
+  if (typeof window === 'undefined') {
+    return {
+      visitorId: 'ssr',
+      sessionId: 'ssr',
+      deviceType: 'Desktop',
+      browser: 'Chrome',
+      referrer: '',
+    }
+  }
+
+  let visitorId = window.localStorage.getItem(VISITOR_KEY)
+  if (!visitorId) {
+    visitorId = randomId('vis')
+    window.localStorage.setItem(VISITOR_KEY, visitorId)
+  }
+
+  let sessionId = window.sessionStorage.getItem(SESSION_KEY)
+  if (!sessionId) {
+    sessionId = randomId('ses')
+    window.sessionStorage.setItem(SESSION_KEY, sessionId)
+  }
+
+  const ua = navigator.userAgent || ''
+  let deviceType = 'Desktop'
+  if (/Tablet|iPad/i.test(ua)) deviceType = 'Tablet'
+  else if (/Mobi|Android|iPhone/i.test(ua)) deviceType = 'Mobile'
+
+  let browser = 'Other'
+  if (/Edg\//i.test(ua)) browser = 'Edge'
+  else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = 'Chrome'
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari'
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox'
+
+  return {
+    visitorId,
+    sessionId,
+    deviceType,
+    browser,
+    referrer: document.referrer ? document.referrer.slice(0, 180) : 'Direct',
+  }
+}
+
+export async function apiTrackHeartbeat(pagePath: string, isNewPageview: boolean): Promise<void> {
+  try {
+    const info = detectVisitorClientInfo()
+    await apiFetch('/analytics/heartbeat', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...info,
+        pagePath,
+        isNewPageview,
+      }),
+    })
+  } catch {
+    // non-blocking telemetry
+  }
+}
+
+// ============================================================================
+// AUTHENTICATION & USER PROFILE
 // ============================================================================
 export interface AuthResponse {
   token: string
@@ -269,8 +344,13 @@ export async function apiBootstrapCurriculum(): Promise<{
     cardProgress: ServerCardProgressRaw[]
   }>('/curriculum/bootstrap')
 
+  const normalizedStages: RoadmapStageDto[] = (raw.stages ?? []).map((s) => ({
+    ...s,
+    strategyTipVi: s.strategyTipVi ?? '',
+  }))
+
   return {
-    stages: raw.stages,
+    stages: normalizedStages,
     decks: raw.decks.map(mapServerDeck),
     cards: raw.cards.map(mapServerCard),
     rawDecks: raw.decks,
@@ -296,8 +376,12 @@ export async function apiUpsertCardProgress(payload: {
 }
 
 // ============================================================================
-// PVP 1v1 ARENA (KAHOOT-STYLE LISTENING & WRITING)
+// PVP 1v1 ARENA (LISTENING & WRITING)
 // ============================================================================
+export async function apiGetPvpPracticeQuestions(): Promise<AdminPvpQuestionRaw[]> {
+  return apiFetch('/pvp/practice-questions')
+}
+
 export async function apiCreatePvpMatch(payload: {
   mode: 'MIXED' | 'LISTENING' | 'WRITING'
   bandFilter: string
@@ -375,9 +459,50 @@ export async function apiGetLeaderboards(): Promise<{
 }
 
 // ============================================================================
-// ADMIN PORTAL
+// STANDALONE ADMIN OPERATIONS & TRAFFIC ANALYTICS CONSOLE (/admin)
 // ============================================================================
-export async function apiAdminOverview(): Promise<{
+export interface TrafficDailyPoint {
+  date: string
+  label: string
+  visitors: number
+  sessions: number
+  pageviews: number
+}
+
+export interface VisitorSessionDto {
+  id: number
+  sessionId: string
+  visitorId: string
+  userId?: number | null
+  userLabel: string
+  isOnline: boolean
+  currentPage: string
+  entryPage: string
+  pageviewsCount: number
+  deviceType: string
+  browser: string
+  referrer?: string
+  startedAt: string
+  lastActiveAt: string
+}
+
+export interface AdminTrafficStats {
+  onlineNow: number
+  todayUniqueVisitors: number
+  todaySessions: number
+  todayPageviews: number
+  totalUniqueVisitors: number
+  totalSessions: number
+  totalPageviews: number
+  authenticatedVisits: number
+  dailyTraffic: TrafficDailyPoint[]
+  topPages: { pagePath: string; views: number }[]
+  deviceBreakdown: { device: string; count: number }[]
+  browserBreakdown: { browser: string; count: number }[]
+  recentSessions: VisitorSessionDto[]
+}
+
+export interface AdminOverviewData {
   totalUsers: number
   activeUsers: number
   totalStages: number
@@ -393,11 +518,14 @@ export async function apiAdminOverview(): Promise<{
     status: string
     player1Name: string
     player1Score: number
-    player2Name: string
+    player2Name: string | null
     player2Score: number
     createdAt: string
   }[]
-}> {
+  traffic?: AdminTrafficStats
+}
+
+export async function apiAdminOverview(): Promise<AdminOverviewData> {
   return apiFetch('/admin/overview')
 }
 

@@ -1,5 +1,7 @@
 import {
-  Database,
+  AlertCircle,
+  CheckCircle2,
+  Cloud,
   Download,
   Globe,
   KeyRound,
@@ -25,6 +27,7 @@ import type {
   UserState,
 } from '../types'
 import { apiChangePassword, apiUpdateProfile } from '../utils/api'
+import { AVATAR_CHOICES, AvatarBadge } from './BrandIcons'
 
 interface SettingsViewProps {
   state: UserState
@@ -38,7 +41,6 @@ interface SettingsViewProps {
   onResetState: () => void
 }
 
-const AVATARS = ['🍡', '🦉', '🦅', '🐱', '🦊', '🌱', '🎓', '🐼', '🚀']
 const LEVELS: CefrLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
 const BANDS = ['0-3.5', '3.5-4.5', '4.5-5.5', '6.0-6.5', '7.0-7.5', '8.0-8.5', '9.0+']
 const TARGET_BANDS = ['6.5', '7.0', '7.5', '8.0', '8.5', '9.0']
@@ -65,6 +67,7 @@ export function SettingsView({
   )
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [justSavedInline, setJustSavedInline] = useState(false)
 
   // Change password fields
   const [currPass, setCurrPass] = useState('')
@@ -83,7 +86,7 @@ export function SettingsView({
     setTimeout(() => {
       setFeedbackMsg(null)
       setErrorMsg(null)
-    }, 3400)
+    }, 3800)
   }
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -94,6 +97,9 @@ export function SettingsView({
       currentBand: currentBandInput,
       targetBand: targetBandInput,
     })
+
+    setJustSavedInline(true)
+    setTimeout(() => setJustSavedInline(false), 3200)
 
     if (authUser) {
       try {
@@ -109,18 +115,29 @@ export function SettingsView({
         notify(
           tText(
             lang,
-            'Đã đồng bộ hồ sơ học viên lên SQL Server thành công!',
-            'Learner profile synced to SQL Server!',
+            'Đã lưu & đồng bộ hồ sơ học viên lên đám mây thành công!',
+            'Learner profile saved & synced to Cloud!',
           ),
         )
         return
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Lỗi cập nhật SQL Server', true)
+        notify(
+          err instanceof Error
+            ? err.message
+            : tText(lang, 'Lỗi đồng bộ đám mây', 'Cloud sync error'),
+          true,
+        )
         return
       }
     }
 
-    notify(tText(lang, 'Đã lưu hồ sơ học viên trên thiết bị!', 'Profile saved locally!'))
+    notify(
+      tText(
+        lang,
+        'Đã lưu hồ sơ & mục tiêu học tập trên thiết bị!',
+        'Profile & IELTS targets saved on this device!',
+      ),
+    )
   }
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -140,7 +157,7 @@ export function SettingsView({
       setConfirmPass('')
       notify(res.message)
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Đổi mật khẩu thất bại', true)
+      notify(err instanceof Error ? err.message : tText(lang, 'Đổi mật khẩu thất bại', 'Password update failed'), true)
     } finally {
       setChangingPass(false)
     }
@@ -151,9 +168,10 @@ export function SettingsView({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `forumflash-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.download = `lexiarena-backup-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
     URL.revokeObjectURL(url)
+    notify(tText(lang, 'Đã tải xuống tệp sao lưu dữ liệu (.json)!', 'Backup (.json) downloaded!'))
   }
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -183,37 +201,50 @@ export function SettingsView({
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      {feedbackMsg && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-          ✅ {feedbackMsg}
-        </div>
-      )}
-      {errorMsg && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
-          ⚠️ {errorMsg}
+      {/* Floating Viewport Toast — Always Visible Regardless of Scroll Position */}
+      {(feedbackMsg || errorMsg) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed right-5 bottom-20 z-50 flex max-w-sm items-center gap-2.5 rounded-2xl border px-4 py-3 text-xs font-extrabold shadow-xl lg:bottom-6 ${
+            errorMsg
+              ? 'border-rose-300 bg-rose-600 text-white'
+              : 'border-emerald-300 bg-emerald-600 text-white'
+          }`}
+        >
+          {errorMsg ? (
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          <span>{errorMsg ?? feedbackMsg}</span>
         </div>
       )}
 
-      {/* === SQL SERVER ACCOUNT STATUS & AUTH ACTIONS === */}
-      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      {/* === CLOUD ACCOUNT STATUS & AUTH ACTIONS === */}
+      <div className="card-elevated rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
-              <Database className="h-6 w-6" />
-            </div>
+          <div className="flex items-center gap-3.5">
+            {authUser ? (
+              <AvatarBadge avatar={authUser.avatarEmoji} size="lg" />
+            ) : (
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
+                <Cloud className="h-6 w-6" aria-hidden="true" />
+              </div>
+            )}
             <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
                 {authUser
                   ? `${authUser.fullName} (@${authUser.username})`
-                  : tText(lang, 'Tài khoản Đồng bộ SQL Server', 'SQL Server Cloud Account')}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+                  : tText(lang, 'Tài khoản Đồng bộ Đám mây LexiArena', 'LexiArena Cloud Account')}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 {authUser
-                  ? `${authUser.email} • Quyền: ${authUser.role} • ${authUser.eloRating} ELO`
+                  ? `${authUser.email} • ${authUser.eloRating} ELO`
                   : tText(
                       lang,
-                      'Đăng nhập để lưu trữ tiến độ vào SQL Server, tham gia Đấu trường PvP 1v1 và Bảng xếp hạng!',
-                      'Sign in to persist progress in SQL Server and compete in 1v1 PvP & Leaderboards!',
+                      'Đăng nhập để đồng bộ tiến độ đa thiết bị, mở phòng PIN 1v1 và lưu hạng ELO!',
+                      'Sign in to sync across devices, host 1v1 PIN rooms, and climb ranked ELO!',
                     )}
               </p>
             </div>
@@ -223,32 +254,32 @@ export function SettingsView({
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-extrabold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+              className="btn-tactile inline-flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-extrabold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
             >
-              <LogOut className="h-4 w-4" />
-              {tText(lang, 'Đăng xuất', 'Sign Out')}
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span>{tText(lang, 'Đăng xuất', 'Sign Out')}</span>
             </button>
           ) : (
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => onOpenAuthModal('login')}
-                className="inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-500"
+                className="btn-tactile inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-500"
               >
-                <LogIn className="h-4 w-4" />
-                {tText(lang, 'Đăng nhập', 'Login')}
+                <LogIn className="h-4 w-4" aria-hidden="true" />
+                <span>{tText(lang, 'Đăng nhập', 'Sign In')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => onOpenAuthModal('register')}
-                className="rounded-2xl border border-slate-200 px-4 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+                className="btn-tactile rounded-2xl border border-slate-200 px-4 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 {tText(lang, 'Đăng ký', 'Register')}
               </button>
               <button
                 type="button"
                 onClick={() => onOpenAuthModal('forgot')}
-                className="rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
+                className="btn-tactile rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
               >
                 {tText(lang, 'Quên mật khẩu?', 'Forgot Password?')}
               </button>
@@ -261,12 +292,12 @@ export function SettingsView({
       {authUser && (
         <form
           onSubmit={handleChangePassword}
-          className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+          className="card-elevated rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
         >
           <div className="flex items-center gap-2.5">
-            <KeyRound className="h-5 w-5 text-amber-500" />
+            <KeyRound className="h-5 w-5 text-amber-500" aria-hidden="true" />
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-              {tText(lang, 'Đổi Mật Khẩu Tài Khoản (SQL Server BCrypt)', 'Change Account Password')}
+              {tText(lang, 'Đổi mật khẩu bảo mật', 'Change Account Password')}
             </h3>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -276,7 +307,7 @@ export function SettingsView({
               value={currPass}
               onChange={(e) => setCurrPass(e.target.value)}
               placeholder={tText(lang, 'Mật khẩu hiện tại', 'Current password')}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
             />
             <input
               type="password"
@@ -284,8 +315,8 @@ export function SettingsView({
               minLength={6}
               value={newPass}
               onChange={(e) => setNewPass(e.target.value)}
-              placeholder={tText(lang, 'Mật khẩu mới (>= 6 ký tự)', 'New password')}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              placeholder={tText(lang, 'Mật khẩu mới (≥ 6 ký tự)', 'New password (6+ chars)')}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
             />
             <input
               type="password"
@@ -294,14 +325,14 @@ export function SettingsView({
               value={confirmPass}
               onChange={(e) => setConfirmPass(e.target.value)}
               placeholder={tText(lang, 'Nhập lại mật khẩu mới', 'Confirm new password')}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
             />
           </div>
           <div className="mt-3 flex justify-end">
             <button
               type="submit"
               disabled={changingPass}
-              className="rounded-2xl bg-slate-900 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-500 dark:text-slate-950"
+              className="btn-tactile rounded-2xl bg-slate-900 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-500 dark:text-slate-950"
             >
               {changingPass
                 ? tText(lang, 'Đang cập nhật...', 'Updating...')
@@ -314,12 +345,12 @@ export function SettingsView({
       {/* === LEARNER PROFILE & IELTS BAND GOALS === */}
       <form
         onSubmit={handleSaveProfile}
-        className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+        className="card-elevated rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300">
-              <UserCheck className="h-5 w-5" />
+              <UserCheck className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
@@ -328,38 +359,46 @@ export function SettingsView({
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {tText(
                   lang,
-                  'Tùy chỉnh tên hiển thị, biểu tượng Mochi, chặng Band hiện tại và mục tiêu ngày.',
-                  'Customize your display name, avatar, current IELTS band, and daily flashcard target.',
+                  'Tùy chỉnh tên hiển thị, huy hiệu đại diện, chặng Band hiện tại và mục tiêu ngày.',
+                  'Customize your display name, emblem, current IELTS stage, and daily flashcard goal.',
                 )}
               </p>
             </div>
           </div>
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            {authUser ? 'SQL Server Synced' : 'Local Mode'}
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {authUser
+                ? tText(lang, 'Đã đồng bộ Đám mây', 'Cloud Synced')
+                : tText(lang, 'Lưu trên thiết bị', 'Saved on Device')}
+            </span>
           </span>
         </div>
 
         <div className="mt-5 space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
-              {tText(lang, 'Chọn biểu tượng đại diện', 'Choose Avatar')}
+              {tText(lang, 'Chọn huy hiệu đại diện', 'Choose Scholar Emblem')}
             </label>
-            <div className="flex flex-wrap gap-2">
-              {AVATARS.map((em) => (
-                <button
-                  key={em}
-                  type="button"
-                  onClick={() => onUpdateProfile({ avatarEmoji: em })}
-                  className={`flex h-11 w-11 items-center justify-center rounded-2xl border text-xl transition ${
-                    state.profile.avatarEmoji === em
-                      ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/30 dark:bg-emerald-500/20'
-                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800'
-                  }`}
-                >
-                  {em}
-                </button>
-              ))}
+            <div className="flex flex-wrap gap-2.5">
+              {AVATAR_CHOICES.map((av) => {
+                const selected = state.profile.avatarEmoji === av.code
+                return (
+                  <button
+                    key={av.code}
+                    type="button"
+                    title={tText(lang, av.labelVi, av.labelEn)}
+                    onClick={() => onUpdateProfile({ avatarEmoji: av.code })}
+                    className={`rounded-2xl p-1 transition ${
+                      selected
+                        ? 'bg-emerald-50 ring-2 ring-emerald-500 dark:bg-emerald-500/20'
+                        : 'opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    <AvatarBadge avatar={av.code} size="md" />
+                  </button>
+                )
+              })}
             </div>
           </div>
 
@@ -372,7 +411,7 @@ export function SettingsView({
                 type="text"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
               />
             </div>
 
@@ -414,7 +453,7 @@ export function SettingsView({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                {tText(lang, 'Cấp độ CEFR tương ứng', 'Focus CEFR Level')}
+                {tText(lang, 'Cấp độ CEFR trọng tâm', 'Focus CEFR Level')}
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {LEVELS.map((lv) => (
@@ -425,7 +464,7 @@ export function SettingsView({
                     className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
                       state.profile.currentLevel === lv
                         ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                     }`}
                   >
                     {lv}
@@ -435,7 +474,7 @@ export function SettingsView({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-bold tabular-nums text-slate-600 dark:text-slate-300">
                 {tText(
                   lang,
                   `Mục tiêu mỗi ngày: ${state.profile.dailyGoalCards} thẻ từ`,
@@ -449,16 +488,22 @@ export function SettingsView({
                 step={5}
                 value={state.profile.dailyGoalCards}
                 onChange={(e) => onUpdateProfile({ dailyGoalCards: Number(e.target.value) })}
-                className="mt-2 w-full accent-emerald-600"
+                className="lexi-range mt-2.5 w-full"
               />
             </div>
           </div>
         </div>
 
-        <div className="mt-5 flex justify-end">
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+          {justSavedInline && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              {tText(lang, 'Đã lưu hồ sơ thành công!', 'Profile saved!')}
+            </span>
+          )}
           <button
             type="submit"
-            className="rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-500"
+            className="btn-tactile rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-500"
           >
             {tText(lang, 'Lưu & Đồng bộ Hồ sơ', 'Save & Sync Profile')}
           </button>
@@ -466,7 +511,7 @@ export function SettingsView({
       </form>
 
       {/* Appearance, Language, Font Size & Voice */}
-      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="card-elevated rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
         <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
           {tText(lang, 'Tùy chỉnh Giao diện & Giọng đọc', 'Display, Language & Voice Preferences')}
         </h3>
@@ -474,12 +519,12 @@ export function SettingsView({
         <div className="mt-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Globe className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+              <Globe className="h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <div>
                 <div className="text-sm font-bold text-slate-900 dark:text-white">
                   {tText(lang, 'Ngôn ngữ giao diện', 'Interface Language')}
                 </div>
-                <div className="text-xs text-slate-500">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
                   {tText(lang, 'Chuyển đổi song ngữ Việt / Anh tức thì', 'Switch bilingual UI instantly')}
                 </div>
               </div>
@@ -493,10 +538,10 @@ export function SettingsView({
                   className={`rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition ${
                     state.settings.language === l
                       ? 'bg-white text-emerald-700 shadow-2xs dark:bg-slate-900 dark:text-emerald-300'
-                      : 'text-slate-500'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
-                  {l === 'vi' ? '🇻🇳 Tiếng Việt' : '🇬🇧 English'}
+                  {l === 'vi' ? 'Tiếng Việt (VI)' : 'English (EN)'}
                 </button>
               ))}
             </div>
@@ -505,16 +550,16 @@ export function SettingsView({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               {state.settings.theme === 'dark' ? (
-                <Moon className="h-5 w-5 text-indigo-400" />
+                <Moon className="h-5 w-5 text-indigo-400" aria-hidden="true" />
               ) : (
-                <Sun className="h-5 w-5 text-amber-500" />
+                <Sun className="h-5 w-5 text-amber-500" aria-hidden="true" />
               )}
               <div>
                 <div className="text-sm font-bold text-slate-900 dark:text-white">
                   {tText(lang, 'Chế độ Sáng / Tối', 'Light / Dark Theme')}
                 </div>
-                <div className="text-xs text-slate-500">
-                  {tText(lang, 'Dịu mắt khi ôn từ vựng vào buổi tối', 'Comfortable on your eyes during night study')}
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  {tText(lang, 'Dịu mắt khi ôn từ vựng vào buổi tối', 'Comfortable contrast during night study')}
                 </div>
               </div>
             </div>
@@ -524,15 +569,23 @@ export function SettingsView({
                   key={th}
                   type="button"
                   onClick={() => onUpdateSettings({ theme: th })}
-                  className={`rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition ${
                     state.settings.theme === th
                       ? 'bg-white text-emerald-700 shadow-2xs dark:bg-slate-900 dark:text-emerald-300'
-                      : 'text-slate-500'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
-                  {th === 'light'
-                    ? tText(lang, '☀️ Sáng', '☀️ Light')
-                    : tText(lang, '🌙 Tối', '🌙 Dark')}
+                  {th === 'light' ? (
+                    <>
+                      <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{tText(lang, 'Sáng', 'Light')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{tText(lang, 'Tối', 'Dark')}</span>
+                    </>
+                  )}
                 </button>
               ))}
             </div>
@@ -540,18 +593,16 @@ export function SettingsView({
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Type className="h-5 w-5 text-teal-600 dark:text-teal-400" />
-              <div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white">
-                  {tText(lang, 'Cỡ chữ hiển thị', 'Reading Font Size')}
-                </div>
+              <Type className="h-5 w-5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+              <div className="text-sm font-bold text-slate-900 dark:text-white">
+                {tText(lang, 'Cỡ chữ hiển thị', 'Reading Font Size')}
               </div>
             </div>
             <div className="flex gap-1.5 rounded-2xl bg-slate-100 p-1 dark:bg-slate-800">
               {(
                 [
                   { id: 'sm', vi: 'Nhỏ', en: 'Compact' },
-                  { id: 'md', vi: 'Vừa', en: 'Standard' },
+                  { id: 'md', vi: 'Chuẩn', en: 'Standard' },
                   { id: 'lg', vi: 'Lớn', en: 'Large' },
                 ] as { id: FontSizeMode; vi: string; en: string }[]
               ).map((fs) => (
@@ -562,7 +613,7 @@ export function SettingsView({
                   className={`rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition ${
                     state.settings.fontSize === fs.id
                       ? 'bg-white text-emerald-700 shadow-2xs dark:bg-slate-900 dark:text-emerald-300'
-                      : 'text-slate-500'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
                   {tText(lang, fs.vi, fs.en)}
@@ -573,11 +624,9 @@ export function SettingsView({
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Volume2 className="h-5 w-5 text-sky-600 dark:text-sky-400" />
-              <div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white">
-                  {tText(lang, 'Giọng phát âm tiếng Anh (Flashcard & PvP Listening)', 'Voice Accent')}
-                </div>
+              <Volume2 className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+              <div className="text-sm font-bold text-slate-900 dark:text-white">
+                {tText(lang, 'Giọng phát âm tiếng Anh (Flashcard & Listening)', 'English Voice Accent')}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -590,10 +639,10 @@ export function SettingsView({
                     className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
                       state.settings.accentVoice === acc
                         ? 'bg-white text-emerald-700 shadow-2xs dark:bg-slate-900 dark:text-emerald-300'
-                        : 'text-slate-500'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                     }`}
                   >
-                    {acc === 'en-US' ? '🇺🇸 US' : '🇬🇧 UK'}
+                    {acc === 'en-US' ? 'US Accent' : 'UK Accent'}
                   </button>
                 ))}
               </div>
@@ -605,7 +654,7 @@ export function SettingsView({
                 className={`rounded-xl border px-3 py-1.5 text-xs font-bold ${
                   state.settings.autoPlayAudio
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300'
-                    : 'border-slate-200 text-slate-500 dark:border-slate-700'
+                    : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'
                 }`}
               >
                 {state.settings.autoPlayAudio
@@ -618,18 +667,18 @@ export function SettingsView({
       </div>
 
       {/* Data Backup & Restore */}
-      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="card-elevated rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
         <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-          {tText(lang, 'Sao lưu & Khôi phục tệp (.json)', 'Backup & Restore (.json)')}
+          {tText(lang, 'Sao lưu & Khôi phục tệp dữ liệu (.json)', 'Backup & Restore (.json)')}
         </h3>
         <div className="mt-4 flex flex-wrap gap-3">
           <button
             type="button"
             onClick={handleExportJson}
-            className="inline-flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800 dark:bg-emerald-600"
+            className="btn-tactile inline-flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
           >
-            <Download className="h-4 w-4" />
-            {tText(lang, 'Tải tệp sao lưu (.json)', 'Export Backup (.json)')}
+            <Download className="h-4 w-4" aria-hidden="true" />
+            <span>{tText(lang, 'Tải tệp sao lưu (.json)', 'Export Backup (.json)')}</span>
           </button>
 
           <input
@@ -642,23 +691,24 @@ export function SettingsView({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+            className="btn-tactile inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            <Upload className="h-4 w-4" />
-            {tText(lang, 'Khôi phục từ tệp (.json)', 'Import Backup (.json)')}
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            <span>{tText(lang, 'Khôi phục từ tệp (.json)', 'Import Backup (.json)')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => {
-              if (window.confirm(tText(lang, 'Đặt lại tiến độ trên trình duyệt?', 'Reset local data?'))) {
+              if (window.confirm(tText(lang, 'Đặt lại tiến độ trên thiết bị này?', 'Reset local progress on this device?'))) {
                 onResetState()
+                notify(tText(lang, 'Đã đặt lại tiến độ học trên thiết bị!', 'Local progress reset!'))
               }
             }}
-            className="inline-flex items-center gap-2 rounded-2xl border border-rose-200 px-4 py-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400"
+            className="btn-tactile inline-flex items-center gap-2 rounded-2xl border border-rose-200 px-4 py-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400"
           >
-            <RotateCcw className="h-4 w-4" />
-            {tText(lang, 'Đặt lại dữ liệu gốc', 'Reset Progress')}
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            <span>{tText(lang, 'Đặt lại dữ liệu gốc', 'Reset Local Data')}</span>
           </button>
         </div>
       </div>

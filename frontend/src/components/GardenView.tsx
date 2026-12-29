@@ -81,8 +81,8 @@ function PlantStageIllustration({
 }
 
 function stageName(stage: 0 | 1 | 2 | 3, lang: Language): string {
-  const namesVi = ['Hạt giống mới gieo', 'Mầm non nảy lộc', 'Cây non vươn tán', 'Đơm hoa rực rỡ ✨']
-  const namesEn = ['Planted Seed', 'Fresh Sprout', 'Growing Sapling', 'Full Blossom ✨']
+  const namesVi = ['Hạt giống mới gieo', 'Mầm non nảy lộc', 'Cây non vươn tán', 'Đơm hoa rực rỡ']
+  const namesEn = ['Planted Seed', 'Fresh Sprout', 'Growing Sapling', 'Full Blossom']
   return lang === 'vi' ? namesVi[stage] : namesEn[stage]
 }
 
@@ -137,13 +137,19 @@ export function GardenView({
 
           <div className="flex gap-3">
             <div className="rounded-2xl bg-white/15 px-4 py-3 text-center backdrop-blur-xs">
-              <div className="text-xl font-extrabold">{state.stats.seeds} 🌱</div>
+              <div className="inline-flex items-center gap-1 text-xl font-extrabold tabular-nums">
+                <Sprout className="h-4 w-4" aria-hidden="true" />
+                <span>{state.stats.seeds}</span>
+              </div>
               <div className="text-[11px] text-emerald-100">
                 {tText(lang, 'Hạt giống', 'Seeds')}
               </div>
             </div>
             <div className="rounded-2xl bg-white/15 px-4 py-3 text-center backdrop-blur-xs">
-              <div className="text-xl font-extrabold">{state.stats.waterDrops} 💧</div>
+              <div className="inline-flex items-center gap-1 text-xl font-extrabold tabular-nums">
+                <Droplets className="h-4 w-4" aria-hidden="true" />
+                <span>{state.stats.waterDrops}</span>
+              </div>
               <div className="text-[11px] text-emerald-100">
                 {tText(lang, 'Giọt sương', 'Dewdrops')}
               </div>
@@ -184,9 +190,10 @@ export function GardenView({
                 <button
                   type="button"
                   onClick={() => setSelectingPlot(plotIdx)}
-                  className="mt-4 rounded-2xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-500"
+                  className="btn-tactile mt-4 inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-500"
                 >
-                  🌱 {tText(lang, 'Chọn hạt giống gieo trồng', 'Plant a Seed')}
+                  <Sprout className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{tText(lang, 'Chọn hạt giống gieo trồng', 'Plant a Seed')}</span>
                 </button>
               </div>
             )

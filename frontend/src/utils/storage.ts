@@ -1,6 +1,6 @@
 import type { StudyLogEntry, UserState } from '../types'
 
-const STORAGE_KEY = 'forumflash_web_state_v1'
+const STORAGE_KEY = 'lexiarena_web_state_v2'
 
 export function getDateKey(date: Date = new Date()): string {
   const y = date.getFullYear()
@@ -19,7 +19,7 @@ export function createDefaultUserState(): UserState {
   return {
     profile: {
       name: 'Học viên Mochi',
-      avatarEmoji: '🍡',
+      avatarEmoji: 'OWL',
       currentLevel: 'A1',
       dailyGoalCards: 10,
       placementDone: false,
@@ -62,8 +62,8 @@ export function createDefaultUserState(): UserState {
         timestamp: Date.now(),
         dateKey: getDateKey(),
         type: 'garden',
-        titleVi: 'Chào mừng đến với ForumFlash & nhận quà hạt giống khởi đầu!',
-        titleEn: 'Welcome to ForumFlash & claimed starter garden seeds!',
+        titleVi: 'Chào mừng đến với LexiArena & nhận hạt giống khởi đầu!',
+        titleEn: 'Welcome to LexiArena & claimed starter garden seeds!',
         xpEarned: 25,
         seedsEarned: 6,
         waterEarned: 4,

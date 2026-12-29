@@ -28,7 +28,7 @@ async function main() {
     await install(bin)
   }
 
-  console.log('🚀 Đang khởi động máy chủ cục bộ ForumFlash Study...')
+  console.log('🚀 Đang khởi động máy chủ cục bộ LexiArena Study...')
   const viteBin = path.join(rootDir, 'node_modules', 'vite', 'bin', 'vite.js')
   const viteProc = spawn(process.execPath, [viteBin, '--host', '0.0.0.0', '--port', String(PORT)], {
     cwd: rootDir,
@@ -60,7 +60,7 @@ async function main() {
 
   tunnel.once('url', (publicUrl) => {
     console.log('\n====================================================================')
-    console.log('  ✅ FORUMFLASH STUDY ĐÃ ONLINE TỪ MÁY TÍNH CỦA BẠN!')
+    console.log('  ✅ LEXIARENA STUDY ĐÃ ONLINE TỪ MÁY TÍNH CỦA BẠN!')
     console.log('====================================================================')
     console.log(`  💻 Mở trên máy này:          http://localhost:${PORT}/`)
     for (const ip of lanIps) {

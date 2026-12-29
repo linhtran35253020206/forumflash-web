@@ -45,7 +45,7 @@ public class CurriculumSeedData {
                 "Stage 1: Root Foundation & Phonetic Reflex",
                 "Xây gốc phát âm IPA, từ vựng sinh hoạt cốt lõi và khung câu đơn chuẩn xác cho người mới bắt đầu.",
                 "Master IPA pronunciation, everyday survival vocabulary, and accurate simple sentence structures.",
-                "Phương pháp Huy Forum: Học theo phiên ngắn 5–10 phút (Micro-learning). Tuyệt đối không học từ chết — luôn đọc to câu ví dụ để gắn từ với âm thanh và ngữ cảnh thực tế.",
+                "Chiến thuật Học thuật LexiArena: Học theo phiên ngắn 5–10 phút (Micro-learning). Tuyệt đối không học từ chết — luôn đọc to câu ví dụ để gắn từ với âm thanh và ngữ cảnh thực tế.",
                 "Nắm vững 44 âm IPA & trọng âm từ | Làm chủ 300+ từ vựng giao tiếp đời sống | Viết đúng câu đơn Hiện tại & Quá khứ không sai chia động từ",
                 "from-emerald-500 to-teal-600", 350));
 
@@ -54,7 +54,7 @@ public class CurriculumSeedData {
                 "Stage 2: Contextual Fluency & Listening Spelling",
                 "Mở rộng vốn từ du lịch, sức khỏe, học tập và diệt sạch lỗi chính tả trong IELTS Listening Part 1.",
                 "Expand lifestyle vocabulary and eliminate spelling mistakes in IELTS Listening Part 1.",
-                "Phương pháp Huy Forum: Rèn phản xạ Nghe – Chép chính tả (Dictation) với tên riêng, số liệu, địa danh và lịch trình để lấy trọn điểm phần dễ nhất của bài thi Listening.",
+                "Chiến thuật Học thuật LexiArena: Rèn phản xạ Nghe – Chép chính tả (Dictation) với tên riêng, số liệu, địa danh và lịch trình để lấy trọn điểm phần dễ nhất của bài thi Listening.",
                 "Nghe – điền từ chuẩn xác 90% IELTS Listening Part 1 | Phân biệt rõ Quá khứ đơn & Hiện tại hoàn thành | Bắt đầu viết đoạn văn ngắn 4–5 câu mạch lạc",
                 "from-sky-500 to-cyan-600", 550));
 
@@ -63,7 +63,7 @@ public class CurriculumSeedData {
                 "Stage 3: Complex Sentences & Task 1 Data Lexicon",
                 "Chuyển mình sang tiếng Anh học thuật: làm chủ từ vựng xu hướng biểu đồ và cách nối câu phức logic.",
                 "Transition into academic English: command chart trend vocabulary and logical complex sentences.",
-                "Phương pháp Huy Forum: Nắm chắc bộ động từ – trạng từ mô tả xu hướng (increase gradually, plummet, fluctuate) và bắt đầu luyện kỹ thuật Paraphrase mở bài Writing.",
+                "Chiến thuật Học thuật LexiArena: Nắm chắc bộ động từ – trạng từ mô tả xu hướng (increase gradually, plummet, fluctuate) và bắt đầu luyện kỹ thuật Paraphrase mở bài Writing.",
                 "Mô tả chính xác mọi dạng biểu đồ IELTS Writing Task 1 | Sử dụng linh hoạt mệnh đề quan hệ & câu điều kiện | Nghe hiểu hội thoại học tập Listening Part 2–3",
                 "from-amber-500 to-orange-600", 850));
 
@@ -72,16 +72,16 @@ public class CurriculumSeedData {
                 "Stage 4: Academic Collocations & Distractor Mastery",
                 "Chinh phục các chủ đề lớn trong IELTS (Môi trường, Đô thị, Y tế, Xã hội) bằng hệ thống Collocations chuẩn xác.",
                 "Tackle major IELTS topics (Environment, Cities, Healthcare, Society) using natural academic collocations.",
-                "Phương pháp Huy Forum: Điểm 6.5 nằm ở Collocations (cụm từ đi tự nhiên với nhau) chứ không phải từ hiếm. Trong Listening, tập trung bắt tín hiệu đổi ý (however, actually, on second thought).",
+                "Chiến thuật Học thuật LexiArena: Điểm 6.5 nằm ở Collocations (cụm từ đi tự nhiên với nhau) chứ không phải từ hiếm. Trong Listening, tập trung bắt tín hiệu đổi ý (however, actually, on second thought).",
                 "Sử dụng tự nhiên 120+ Academic Collocations chủ đề xã hội | Viết bài luận Task 2 đủ 4 đoạn có luận điểm chặt chẽ | Vượt qua bẫy gây nhiễu trong Listening Part 2 & 3",
                 "from-teal-500 to-emerald-700", 1200));
 
-        list.add(stage("stage-5-huyforum-advanced", 5, "7.0-7.5", "C1",
+        list.add(stage("stage-5-academic-advanced", 5, "7.0-7.5", "C1",
                 "Chặng 5: Chuỗi Paraphrasing Vàng & Mệnh đề Cô đọng",
                 "Stage 5: Golden Paraphrasing Chains & Concise Clauses",
                 "Nâng tầm lập luận với chuỗi từ đồng nghĩa phân tầng sắc thái và ngữ pháp cô đọng chuẩn Band 7.5.",
                 "Elevate arguments with nuanced synonym chains and concise participle structures for Band 7.5.",
-                "Phương pháp Huy Forum: Tránh lỗi 'dùng từ đao to búa lớn nhưng sai ngữ cảnh'. Hãy học theo chuỗi Paraphrase chuẩn sắc thái (reduce -> alleviate -> mitigate; cause -> trigger -> precipitate).",
+                "Chiến thuật Học thuật LexiArena: Tránh lỗi 'dùng từ đao to búa lớn nhưng sai ngữ cảnh'. Hãy học theo chuỗi Paraphrase chuẩn sắc thái (reduce -> alleviate -> mitigate; cause -> trigger -> precipitate).",
                 "Phản xạ Paraphrase tức thì cho cả 4 kỹ năng | Cô đọng câu dài bằng Mệnh đề phân từ (V-ing / V3) | Bắt trọn từ khóa học thuật bài giảng Listening Part 4",
                 "from-violet-500 to-indigo-600", 1800));
 
@@ -90,16 +90,16 @@ public class CurriculumSeedData {
                 "Stage 6: Critical Counter-Argument & Precision Register",
                 "Làm chủ sắc thái khách quan (Hedging), Danh từ hóa (Nominalization) và từ vựng Kinh tế – Tâm lý – Chính sách.",
                 "Command academic hedging, nominalization, and high-register lexicon across Economics, Policy, and Psychology.",
-                "Phương pháp Huy Forum: Bài viết 8.0+ thắng ở tư duy sắc bén, lập luận phản biện (Counter-argument) không tuyệt đối hóa và lựa chọn từ đúng sắc thái học thuật.",
+                "Chiến thuật Học thuật LexiArena: Bài viết 8.0+ thắng ở tư duy sắc bén, lập luận phản biện (Counter-argument) không tuyệt đối hóa và lựa chọn từ đúng sắc thái học thuật.",
                 "Viết Task 2 có đoạn Nhượng bộ – Phản biện sắc sảo | Ứng dụng Danh từ hóa nâng độ trang trọng học thuật | Đạt 37–39/40 câu đúng IELTS Listening & Reading",
                 "from-fuchsia-600 to-purple-700", 2500));
 
         list.add(stage("stage-7-mastery-9plus", 7, "9.0+", "C2",
-                "Chặng 7: Đỉnh cao Tinh hoa Học thuật IELTS 9.0+ (ForumFlash Mastery)",
-                "Stage 7: IELTS 9.0+ Academic Mastery (Huy Forum Signature)",
+                "Chặng 7: Đỉnh cao Tinh hoa Học thuật IELTS 9.0+ (LexiArena Mastery)",
+                "Stage 7: IELTS 9.0+ Academic Mastery (LexiArena Signature)",
                 "Đạt độ tự nhiên, uyên bác và chuẩn xác tuyệt đối như học giả bản xứ ở cả Từ vựng trừu tượng và Đảo ngữ học thuật.",
                 "Achieve effortless native-scholarly precision in abstract lexicon, rhetorical inversion, and stylistic nuance.",
-                "Phương pháp Huy Forum (9.0 IELTS): Đỉnh cao 9.0 không phải viết câu rối rắm, mà là sự trong sáng, chính xác tuyệt đối về ngữ nghĩa (Lexical Precision) kết hợp nhịp điệu câu biến hóa tự nhiên.",
+                "Chiến thuật Học thuật LexiArena (9.0 IELTS): Đỉnh cao 9.0 không phải viết câu rối rắm, mà là sự trong sáng, chính xác tuyệt đối về ngữ nghĩa (Lexical Precision) kết hợp nhịp điệu câu biến hóa tự nhiên.",
                 "Làm chủ từ vựng C2 trừu tượng đa tầng nghĩa | Triển khai Đảo ngữ & Câu chẻ nhấn mạnh mượt mà không gượng ép | Chinh phục trọn vẹn mục tiêu IELTS 8.5 – 9.0+",
                 "from-rose-500 to-pink-600", 3500));
 
@@ -120,7 +120,7 @@ public class CurriculumSeedData {
         s.setTitleEn(titleEn);
         s.setDescriptionVi(descVi);
         s.setDescriptionEn(descEn);
-        s.setHuyForumTipVi(tipVi);
+        s.setStrategyTipVi(tipVi);
         s.setMilestonesVi(milestonesVi);
         s.setAccentGradient(gradient);
         s.setTargetWordCount(words);
@@ -131,10 +131,10 @@ public class CurriculumSeedData {
         List<DeckSeed> decks = new ArrayList<>();
 
         // === STAGE 1: 0-3.5 (A1) ===
-        decks.add(new DeckSeed("ff-s1-daily", "stage-1-foundation", "0-3.5", "A1", "ForumFlash Core",
+        decks.add(new DeckSeed("lx-s1-daily", "stage-1-foundation", "0-3.5", "A1", "LexiArena Core",
                 "Giao tiếp & Nhịp sống hằng ngày", "Daily Routines & Core Contexts",
-                "Từ vựng nền tảng mở đầu lộ trình ForumFlash giúp mô tả thói quen, lịch trình và sinh hoạt.",
-                "Foundational ForumFlash words for daily schedules, habits, and everyday conversations.",
+                "Từ vựng nền tảng mở đầu lộ trình LexiArena giúp mô tả thói quen, lịch trình và sinh hoạt.",
+                "Foundational LexiArena words for daily schedules, habits, and everyday conversations.",
                 "emerald", List.of(
                 card("schedule", "n.", "/ˈskedʒ.uːl/", "lịch trình, thời gian biểu", "a plan of activities and when they will happen",
                         "I check my study schedule every morning over breakfast.", "Tôi kiểm tra lịch học của mình mỗi sáng trong bữa điểm tâm.",
@@ -162,7 +162,7 @@ public class CurriculumSeedData {
                         "quiet neighborhood | friendly neighborhood", "local area -> neighborhood -> district", "A1", "Band 0-3.5")
         )));
 
-        decks.add(new DeckSeed("ff-s1-foundation", "stage-1-foundation", "0-3.5", "A1", "Sentence Building",
+        decks.add(new DeckSeed("lx-s1-foundation", "stage-1-foundation", "0-3.5", "A1", "Sentence Building",
                 "Động từ & Tính từ Cốt lõi Mở câu", "Essential Verbs & Adjectives",
                 "Bộ động từ và tính từ tần suất cao giúp đặt câu đơn mạch lạc trong Speaking Part 1.",
                 "High-frequency verbs and adjectives to build natural Speaking Part 1 sentences.",
@@ -194,7 +194,7 @@ public class CurriculumSeedData {
         )));
 
         // === STAGE 2: 3.5-4.5 (A2) ===
-        decks.add(new DeckSeed("ff-s2-listening-s1", "stage-2-pre-ielts", "3.5-4.5", "A2", "IELTS Listening",
+        decks.add(new DeckSeed("lx-s2-listening-s1", "stage-2-pre-ielts", "3.5-4.5", "A2", "IELTS Listening",
                 "Từ vựng Sống còn IELTS Listening Part 1", "Survival Spelling for Listening Part 1",
                 "Những từ dễ viết sai chính tả nhất trong phần điền biểu mẫu IELTS Listening Section 1.",
                 "Most frequently misspelled words in IELTS Listening Section 1 form-completion tasks.",
@@ -225,7 +225,7 @@ public class CurriculumSeedData {
                         "routine maintenance | maintenance fee", "upkeep -> repair -> maintenance", "A2", "Band 4.5")
         )));
 
-        decks.add(new DeckSeed("ff-s2-travel", "stage-2-pre-ielts", "3.5-4.5", "A2", "Lifestyle & Culture",
+        decks.add(new DeckSeed("lx-s2-travel", "stage-2-pre-ielts", "3.5-4.5", "A2", "Lifestyle & Culture",
                 "Du lịch, Văn hóa & Trải nghiệm", "Travel, Culture & Local Experiences",
                 "Từ vựng chủ đề Du lịch & Văn hóa thường gặp trong IELTS Speaking Part 1–2.",
                 "Practical Travel and Cultural vocabulary for IELTS Speaking Parts 1 and 2.",
@@ -257,7 +257,7 @@ public class CurriculumSeedData {
         )));
 
         // === STAGE 3: 4.5-5.5 (B1) ===
-        decks.add(new DeckSeed("ff-s3-edu-work", "stage-3-stepping-stone", "4.5-5.5", "B1", "Education & Work",
+        decks.add(new DeckSeed("lx-s3-edu-work", "stage-3-stepping-stone", "4.5-5.5", "B1", "Education & Work",
                 "Giáo dục, Sự nghiệp & Kỹ năng", "Education, Career & Productivity",
                 "Chủ đề xuất hiện với tần suất cao nhất trong IELTS Writing Task 2 & Speaking Part 3.",
                 "Highest-frequency vocabulary for Education and Work topics in IELTS.",
@@ -288,7 +288,7 @@ public class CurriculumSeedData {
                         "equal opportunity | golden opportunity", "chance -> prospect -> opportunity", "B1", "Band 5.5")
         )));
 
-        decks.add(new DeckSeed("ff-s3-writing-task1", "stage-3-stepping-stone", "4.5-5.5", "B1", "IELTS Writing Task 1",
+        decks.add(new DeckSeed("lx-s3-writing-task1", "stage-3-stepping-stone", "4.5-5.5", "B1", "IELTS Writing Task 1",
                 "Ngôn ngữ Biểu đồ & Xu hướng Writing Task 1", "Chart Trends & Data Lexicon (Task 1)",
                 "Bộ động từ và danh từ cốt lõi giúp mô tả số liệu tăng/giảm/dao động chuẩn xác trong Writing Task 1.",
                 "Essential verbs and nouns to describe rises, drops, and fluctuations in IELTS Task 1.",
@@ -320,7 +320,7 @@ public class CurriculumSeedData {
         )));
 
         // === STAGE 4: 6.0-6.5 (B2) ===
-        decks.add(new DeckSeed("ff-s4-env-urban", "stage-4-academic-core", "6.0-6.5", "B2", "IELTS Core",
+        decks.add(new DeckSeed("lx-s4-env-urban", "stage-4-academic-core", "6.0-6.5", "B2", "IELTS Core",
                 "Môi trường, Khí hậu & Đô thị bền vững", "Environment, Climate & Sustainable Cities",
                 "Hệ thống Collocations trọng tâm giúp xử lý trọn vẹn đề thi Môi trường & Đô thị hóa Band 6.5+.",
                 "High-impact collocations for Environment and Urbanization essays at Band 6.5+.",
@@ -351,7 +351,7 @@ public class CurriculumSeedData {
                         "deplete natural resources | ozone depletion", "use up -> exhaust -> deplete", "B2", "Band 6.5+")
         )));
 
-        decks.add(new DeckSeed("ff-s4-society-health", "stage-4-academic-core", "6.0-6.5", "B2", "Public Health & Society",
+        decks.add(new DeckSeed("lx-s4-society-health", "stage-4-academic-core", "6.0-6.5", "B2", "Public Health & Society",
                 "Y tế Cộng đồng & Đời sống Xã hội", "Public Health & Modern Society",
                 "Collocations học thuật cho chủ đề Sức khỏe, Lối sống ít vận động và Phúc lợi xã hội.",
                 "Academic collocations for Healthcare, Sedentary Lifestyles, and Social Welfare.",
@@ -383,8 +383,8 @@ public class CurriculumSeedData {
         )));
 
         // === STAGE 5: 7.0-7.5 (C1) ===
-        decks.add(new DeckSeed("ff-s5-paraphrase", "stage-5-huyforum-advanced", "7.0-7.5", "C1", "Paraphrasing Mastery",
-                "Chuỗi Paraphrasing Vàng Huy Forum (Band 7.5)", "Huy Forum Golden Paraphrasing Chains",
+        decks.add(new DeckSeed("lx-s5-paraphrase", "stage-5-academic-advanced", "7.0-7.5", "C1", "Paraphrasing Mastery",
+                "Chuỗi Paraphrasing Học Thuật Vàng (Band 7.5)", "Academic Golden Paraphrasing Chains",
                 "Bộ động từ & tính từ học thuật thay thế từ cơ bản chuẩn ngữ cảnh — vũ khí cốt lõi nâng điểm Writing & Reading.",
                 "Precision academic verbs and adjectives replacing basic words without unnatural inflation.",
                 "violet", List.of(
@@ -414,7 +414,7 @@ public class CurriculumSeedData {
                         "corroborate a theory | empirical data corroborates", "support -> confirm -> corroborate", "C1", "Band 7.5+")
         )));
 
-        decks.add(new DeckSeed("ff-s5-tech-ai", "stage-5-huyforum-advanced", "7.0-7.5", "C1", "Digital & AI",
+        decks.add(new DeckSeed("lx-s5-tech-ai", "stage-5-academic-advanced", "7.0-7.5", "C1", "Digital & AI",
                 "Công nghệ Số, AI & Đạo đức Dữ liệu", "Digital Technology, AI & Data Ethics",
                 "Từ vựng học thuật phân tích Tự động hóa, Trí tuệ nhân tạo và Quyền riêng tư.",
                 "Sharp academic vocabulary for Automation, Artificial Intelligence, and Data Privacy.",
@@ -446,7 +446,7 @@ public class CurriculumSeedData {
         )));
 
         // === STAGE 6: 8.0-8.5 (C1+) ===
-        decks.add(new DeckSeed("ff-s6-econ-policy", "stage-6-high-band", "8.0-8.5", "C1", "Economics & Policy",
+        decks.add(new DeckSeed("lx-s6-econ-policy", "stage-6-high-band", "8.0-8.5", "C1", "Economics & Policy",
                 "Kinh tế Toàn cầu & Chính sách Công", "Global Economics & Public Policy",
                 "Từ vựng Band 8.0–8.5 cho bài luận Thuế, Toàn cầu hóa, Phúc lợi và Quản trị nhà nước.",
                 "Band 8.0–8.5 vocabulary for Taxation, Globalization, Welfare, and Governance essays.",
@@ -477,7 +477,7 @@ public class CurriculumSeedData {
                         "act as a catalyst for | catalyst for reform", "driver -> spark -> catalyst", "C1", "Band 8.0+")
         )));
 
-        decks.add(new DeckSeed("ff-s6-psych-media", "stage-6-high-band", "8.0-8.5", "C1", "Cognition & Media",
+        decks.add(new DeckSeed("lx-s6-psych-media", "stage-6-high-band", "8.0-8.5", "C1", "Cognition & Media",
                 "Tâm lý học Nhận thức & Truyền thông", "Cognitive Psychology & Media Discourse",
                 "Từ vựng phân tích hành vi con người, định kiến nhận thức và truyền thông đại chúng.",
                 "Advanced lexicon for human behavior, cognitive bias, and media polarization.",
@@ -509,10 +509,10 @@ public class CurriculumSeedData {
         )));
 
         // === STAGE 7: 9.0+ (C2) ===
-        decks.add(new DeckSeed("ff-s7-rhetoric-9", "stage-7-mastery-9plus", "9.0+", "C2", "Academic 9.0+",
+        decks.add(new DeckSeed("lx-s7-rhetoric-9", "stage-7-mastery-9plus", "9.0+", "C2", "Academic 9.0+",
                 "Tinh hoa Lập luận Writing Band 9.0", "Band 9.0 Rhetorical & Analytical Lexicon",
-                "Ngôn ngữ lập luận học thuật chuẩn Band 9.0 theo phong cách bài mẫu Huy Forum.",
-                "Precision C2 rhetorical lexicon inspired by Huy Forum Band 9.0 Writing exemplars.",
+                "Ngôn ngữ lập luận học thuật chuẩn Band 9.0 theo phong cách chuẩn học thuật LexiArena.",
+                "Precision C2 rhetorical lexicon inspired by LexiArena Band 9.0 Writing exemplars.",
                 "rose", List.of(
                 card("unequivocal", "adj.", "/ˌʌn.ɪˈkwɪv.ə.kəl/", "rõ ràng, dứt khoát, không thể chối cãi", "leaving no doubt; unambiguous",
                         "Scientific consensus on anthropogenic climate change is virtually unequivocal.", "Sự đồng thuận khoa học về biến đổi khí hậu do con người gần như không thể chối cãi.",
@@ -540,10 +540,10 @@ public class CurriculumSeedData {
                         "commensurate with experience | commensurate reward", "matching -> proportional -> commensurate with", "C2", "Band 9.0+")
         )));
 
-        decks.add(new DeckSeed("ff-s7-mastery-9plus", "stage-7-mastery-9plus", "9.0+", "C2", "Academic 9.0+",
+        decks.add(new DeckSeed("lx-s7-mastery-9plus", "stage-7-mastery-9plus", "9.0+", "C2", "Academic 9.0+",
                 "Từ vựng Học thuật Đỉnh cao IELTS 9.0+ & SAT", "IELTS 9.0+ & SAT Scholarly Mastery",
-                "Chặng cuối lộ trình ForumFlash: Từ vựng C2 sắc bén cho bài đọc học thuật khó nhất và bài viết 9.0.",
-                "Final ForumFlash summit: C2 scholarly vocabulary for elite Reading passages and Band 9.0 prose.",
+                "Chặng cuối lộ trình LexiArena: Từ vựng C2 sắc bén cho bài đọc học thuật khó nhất và bài viết 9.0.",
+                "Final LexiArena summit: C2 scholarly vocabulary for elite Reading passages and Band 9.0 prose.",
                 "rose", List.of(
                 card("ephemeral", "adj.", "/ɪˈfem.ɚ.əl/", "ngắn ngủi, phù du, chóng tàn", "lasting for a very short time",
                         "Viral internet fame is notoriously ephemeral compared to lasting craftsmanship.", "Sự nổi tiếng lan truyền trên mạng vốn vô cùng chóng tàn so với tay nghề bền vững.",

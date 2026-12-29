@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Component
 public class DatabaseSeeder implements CommandLineRunner {
@@ -52,49 +53,63 @@ public class DatabaseSeeder implements CommandLineRunner {
     }
 
     private void seedUsers() {
-        if (!userRepository.existsByUsernameIgnoreCase("admin")) {
+        // Admin bootstrap ONLY from environment variables (never hardcoded or logged)
+        String envAdminEmail = System.getenv("ADMIN_EMAIL");
+        String envAdminPass = System.getenv("ADMIN_PASSWORD");
+        String envAdminUser = System.getenv("ADMIN_USERNAME") != null
+                ? System.getenv("ADMIN_USERNAME").trim()
+                : "lexi_owner";
+
+        if (envAdminEmail != null && !envAdminEmail.isBlank()
+                && envAdminPass != null && envAdminPass.length() >= 8
+                && !userRepository.existsByEmailIgnoreCase(envAdminEmail.trim())) {
             AppUser admin = createUser(
-                    "admin", "admin@forumflash.vn", "Admin@123",
-                    "Quản trị viên ForumFlash", "👑", "ADMIN",
+                    envAdminUser, envAdminEmail.trim().toLowerCase(), envAdminPass,
+                    "Quản trị viên LexiArena", "OWL", "ADMIN",
                     "9.0+", "9.0", "C2",
                     12850, 90, 90, 1850, 52, 6, 112
             );
             userRepository.save(admin);
-            log.info("Seeded default ADMIN account: admin@forumflash.vn / Admin@123");
+            log.info("Provisioned initial ADMIN account from environment configuration.");
         }
 
-        if (userRepository.count() <= 1) {
+        if (!userRepository.existsByEmailIgnoreCase("demo@lexiarena.app")) {
+            userRepository.save(createUser(
+                    "hocvien_demo", "demo@lexiarena.app", "Demo@2026",
+                    "Học viên Trải nghiệm", "OWL", "USER",
+                    "6.0-6.5", "7.5", "B2",
+                    2450, 9, 14, 1210, 11, 5, 38
+            ));
+        }
+
+        if (userRepository.count() <= 2) {
             userRepository.saveAll(List.of(
-                    createUser("hocvien", "hocvien@forumflash.vn", "User@123",
-                            "Học viên Mochi", "🍡", "USER",
-                            "6.0-6.5", "7.5", "B2",
-                            2450, 9, 14, 1210, 11, 5, 38),
-                    createUser("hoangnam_90", "hoangnam@forumflash.vn", "User@123",
-                            "Nguyễn Hoàng Nam (9.0 Target)", "🦅", "USER",
+                    createUser("hoangnam_90", "hoangnam@lexiarena.app", UUID.randomUUID().toString(),
+                            "Nguyễn Hoàng Nam", "EAGLE", "USER",
                             "9.0+", "9.0", "C2",
                             11420, 68, 68, 1785, 48, 7, 108),
-                    createUser("minhanh_ueh", "minhanh@ueh.edu.vn", "User@123",
-                            "Trần Minh Anh", "🦉", "USER",
+                    createUser("minhanh_ueh", "minhanh@ueh.edu.vn", UUID.randomUUID().toString(),
+                            "Trần Minh Anh", "OWL", "USER",
                             "8.0-8.5", "8.5", "C1",
                             8940, 45, 45, 1645, 36, 9, 94),
-                    createUser("thaole_writing", "thaole@ueh.edu.vn", "User@123",
-                            "Lê Phương Thảo", "🦊", "USER",
+                    createUser("thaole_writing", "thaole@ueh.edu.vn", UUID.randomUUID().toString(),
+                            "Lê Phương Thảo", "FOX", "USER",
                             "7.0-7.5", "8.0", "C1",
                             6320, 31, 35, 1495, 25, 10, 76),
-                    createUser("giakhang_listen", "giakhang@gmail.com", "User@123",
-                            "Phạm Gia Khang", "🐼", "USER",
+                    createUser("giakhang_listen", "giakhang@lexiarena.app", UUID.randomUUID().toString(),
+                            "Phạm Gia Khang", "PANDA", "USER",
                             "7.0-7.5", "8.0", "C1",
                             5180, 22, 24, 1420, 19, 8, 64),
-                    createUser("linhchi_study", "linhchi@gmail.com", "User@123",
-                            "Đặng Linh Chi", "🌱", "USER",
+                    createUser("linhchi_study", "linhchi@lexiarena.app", UUID.randomUUID().toString(),
+                            "Đặng Linh Chi", "SPROUT", "USER",
                             "6.0-6.5", "7.5", "B2",
                             4120, 34, 34, 1310, 15, 9, 52),
-                    createUser("quocbao_starter", "quocbao@gmail.com", "User@123",
-                            "Võ Quốc Bảo", "🚀", "USER",
+                    createUser("quocbao_starter", "quocbao@lexiarena.app", UUID.randomUUID().toString(),
+                            "Võ Quốc Bảo", "ROCKET", "USER",
                             "4.5-5.5", "7.0", "B1",
                             1890, 14, 14, 1135, 8, 6, 29)
             ));
-            log.info("Seeded vibrant IELTS learner accounts for Leaderboards.");
+            log.info("Seeded LexiArena learner leaderboard profiles.");
         }
     }
 
@@ -131,7 +146,7 @@ public class DatabaseSeeder implements CommandLineRunner {
     private Map<String, Long> seedRoadmapStages() {
         if (stageRepository.count() == 0) {
             stageRepository.saveAll(CurriculumSeedData.buildStages());
-            log.info("Seeded 7 Huy Forum IELTS 0 -> 9.0+ Roadmap Stages.");
+            log.info("Seeded 7 LexiArena IELTS 0 -> 9.0+ Roadmap Stages.");
         }
         Map<String, Long> map = new HashMap<>();
         for (RoadmapStage s : stageRepository.findAll()) {
@@ -178,14 +193,14 @@ public class DatabaseSeeder implements CommandLineRunner {
                 totalCards++;
             }
         }
-        log.info("Seeded {} ForumFlash IELTS Decks and {} Academic Cards into SQL Server.", deckSeeds.size(), totalCards);
+        log.info("Seeded {} LexiArena IELTS Decks and {} Academic Cards.", deckSeeds.size(), totalCards);
     }
 
     private void seedPvpQuestions() {
         if (pvpQuestionRepository.count() == 0) {
             List<PvpQuestionEntity> questions = PvpSeedData.buildQuestions();
             pvpQuestionRepository.saveAll(questions);
-            log.info("Seeded {} Kahoot-style PvP 1v1 Listening & Writing Questions.", questions.size());
+            log.info("Seeded {} LexiArena 1v1 Listening & Writing Questions.", questions.size());
         }
     }
 }

@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://dhsjseoiraiiufamokmb.supabase.co/functions/v1/forumflash-api/api/:path*"
+      "destination": "https://dhsjseoiraiiufamokmb.supabase.co/functions/v1/lexiarena-api/api/:path*"
     },
     {
       "source": "/((?!api/|assets/|favicon\\.svg|icons\\.svg).*)",

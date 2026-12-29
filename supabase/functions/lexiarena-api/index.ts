@@ -5,8 +5,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const JWT_SECRET =
   Deno.env.get("APP_JWT_SECRET") ||
-  "ForumFlashHuyForumIelts9PlusSuperSecretSigningKey2026ForJwtTokens!_" +
-    SUPABASE_URL;
+  "LexiArenaIelts9PlusCloudSigningKey_v2_" + SUPABASE_URL;
 
 // Singleton client reused across concurrent invocations in warm isolate
 const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
@@ -162,7 +161,7 @@ function mapStageDto(s: any) {
     titleEn: s.title_en,
     descriptionVi: s.description_vi,
     descriptionEn: s.description_en,
-    huyForumTipVi: s.huy_forum_tip_vi,
+    strategyTipVi: s.strategy_tip_vi ?? s.huy_forum_tip_vi ?? "",
     milestonesVi: s.milestones_vi,
     accentGradient: s.accent_gradient,
     targetWordCount: s.target_word_count,
@@ -307,9 +306,9 @@ function getBotProfile(tier?: string) {
     case "BAND_65":
       return { name: "Mochi Challenger (Band 6.5)", avatar: "🍡", elo: 1160 };
     case "BAND_90":
-      return { name: "Học giả ForumFlash (Band 9.0)", avatar: "🦅", elo: 1760 };
+      return { name: "Đại Kiện Tướng LexiArena (Band 9.0)", avatar: "🦅", elo: 1760 };
     default:
-      return { name: "Cao thủ Học thuật (Band 7.5)", avatar: "🦉", elo: 1460 };
+      return { name: "Học giả Học thuật (Band 7.5)", avatar: "🦉", elo: 1460 };
   }
 }
 
@@ -419,6 +418,146 @@ function buildMatchView(m: any, viewerId: number) {
 }
 
 // ============================================================================
+// VISITOR TRAFFIC ANALYTICS AGGREGATION HELPER
+// ============================================================================
+async function computeTrafficAnalytics() {
+  const now = new Date();
+  const todayStr = now.toISOString().slice(0, 10);
+  const fiveMinAgoIso = new Date(now.getTime() - 5 * 60 * 1000).toISOString();
+  const fourteenDaysAgo = new Date(now.getTime() - 13 * 86400 * 1000);
+  const sinceDateStr = fourteenDaysAgo.toISOString().slice(0, 10);
+
+  const [{ data: visitsRaw }, { data: pageHitsRaw }] = await Promise.all([
+    sb
+      .from("site_visits")
+      .select("*")
+      .order("last_active_at", { ascending: false })
+      .limit(2000),
+    sb
+      .from("site_page_hits")
+      .select("*")
+      .gte("hit_date", sinceDateStr),
+  ]);
+
+  const visits = visitsRaw || [];
+  const pageHits = pageHitsRaw || [];
+
+  const allVisitorIds = new Set<string>();
+  const todayVisitorIds = new Set<string>();
+  let onlineNow = 0;
+  let todaySessions = 0;
+  let authenticatedVisits = 0;
+
+  const deviceCounts: Record<string, number> = {};
+  const browserCounts: Record<string, number> = {};
+  const visitorsByDate: Record<string, Set<string>> = {};
+  const sessionsByDate: Record<string, number> = {};
+
+  for (const v of visits) {
+    allVisitorIds.add(v.visitor_id);
+    if (v.user_id != null) authenticatedVisits++;
+    if (v.last_active_at >= fiveMinAgoIso) onlineNow++;
+
+    const vDate = String(v.visit_date || String(v.last_active_at || "").slice(0, 10));
+    const activeDate = String(v.last_active_at || "").slice(0, 10);
+    if (vDate === todayStr || activeDate === todayStr) {
+      todayVisitorIds.add(v.visitor_id);
+      todaySessions++;
+    }
+
+    if (!visitorsByDate[vDate]) visitorsByDate[vDate] = new Set();
+    visitorsByDate[vDate].add(v.visitor_id);
+    sessionsByDate[vDate] = (sessionsByDate[vDate] || 0) + 1;
+
+    const dev = v.device_type || "Desktop";
+    deviceCounts[dev] = (deviceCounts[dev] || 0) + 1;
+
+    const br = v.browser || "Other";
+    browserCounts[br] = (browserCounts[br] || 0) + 1;
+  }
+
+  let totalPageviews = 0;
+  let todayPageviews = 0;
+  const pageTotals: Record<string, number> = {};
+  const pageviewsByDate: Record<string, number> = {};
+
+  for (const ph of pageHits) {
+    const cnt = Number(ph.views_count || 0);
+    const dKey = String(ph.hit_date);
+    totalPageviews += cnt;
+    if (dKey === todayStr) todayPageviews += cnt;
+    pageviewsByDate[dKey] = (pageviewsByDate[dKey] || 0) + cnt;
+    pageTotals[ph.page_path] = (pageTotals[ph.page_path] || 0) + cnt;
+  }
+
+  // Fallback if page_hits sum is lower than session pageviews_count total
+  const sumVisitPageviews = visits.reduce((acc, v) => acc + Number(v.pageviews_count || 1), 0);
+  if (sumVisitPageviews > totalPageviews) {
+    totalPageviews = sumVisitPageviews;
+  }
+
+  const dailyTraffic = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * 86400 * 1000);
+    const key = d.toISOString().slice(0, 10);
+    const label = `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    dailyTraffic.push({
+      date: key,
+      label,
+      visitors: visitorsByDate[key] ? visitorsByDate[key].size : 0,
+      sessions: sessionsByDate[key] || 0,
+      pageviews: pageviewsByDate[key] || 0,
+    });
+  }
+
+  const topPages = Object.entries(pageTotals)
+    .map(([pagePath, views]) => ({ pagePath, views }))
+    .sort((a, b) => b.views - a.views)
+    .slice(0, 8);
+
+  const deviceBreakdown = Object.entries(deviceCounts)
+    .map(([device, count]) => ({ device, count }))
+    .sort((a, b) => b.count - a.count);
+
+  const browserBreakdown = Object.entries(browserCounts)
+    .map(([browser, count]) => ({ browser, count }))
+    .sort((a, b) => b.count - a.count);
+
+  const recentSessions = visits.slice(0, 25).map((v) => ({
+    id: Number(v.id),
+    sessionId: v.session_id,
+    visitorId: v.visitor_id,
+    userId: v.user_id != null ? Number(v.user_id) : null,
+    userLabel: v.user_label || "Khách truy cập",
+    isOnline: v.last_active_at >= fiveMinAgoIso,
+    currentPage: v.current_page,
+    entryPage: v.entry_page,
+    pageviewsCount: Number(v.pageviews_count || 1),
+    deviceType: v.device_type || "Desktop",
+    browser: v.browser || "Chrome",
+    referrer: v.referrer || "Trực tiếp",
+    startedAt: v.started_at,
+    lastActiveAt: v.last_active_at,
+  }));
+
+  return {
+    onlineNow,
+    todayUniqueVisitors: todayVisitorIds.size,
+    todaySessions,
+    todayPageviews: Math.max(todayPageviews, todaySessions),
+    totalUniqueVisitors: allVisitorIds.size,
+    totalSessions: visits.length,
+    totalPageviews,
+    authenticatedVisits,
+    dailyTraffic,
+    topPages,
+    deviceBreakdown,
+    browserBreakdown,
+    recentSessions,
+  };
+}
+
+// ============================================================================
 // MAIN HTTP ROUTER
 // ============================================================================
 Deno.serve(async (req: Request) => {
@@ -429,6 +568,8 @@ Deno.serve(async (req: Request) => {
   try {
     const url = new URL(req.url);
     let path = url.pathname
+      .replace(/^\/functions\/v1\/lexiarena-api/, "")
+      .replace(/^\/lexiarena-api/, "")
       .replace(/^\/functions\/v1\/forumflash-api/, "")
       .replace(/^\/forumflash-api/, "");
     if (!path.startsWith("/")) path = "/" + path;
@@ -441,12 +582,96 @@ Deno.serve(async (req: Request) => {
         sb.from("vocab_cards").select("id", { count: "exact", head: true }),
       ]);
       return jsonResp({
+        service: "LexiArena Cloud API",
         status: "UP",
         database: "Supabase PostgreSQL (ap-southeast-1 Singapore)",
         usersCount: usersCount ?? 0,
         cardsCount: cardsCount ?? 0,
         serverTime: new Date().toISOString(),
       });
+    }
+
+    // ========================================================================
+    // 1B. PUBLIC REAL-TIME VISITOR HEARTBEAT & PAGEVIEW TRACKER
+    // ========================================================================
+    if (method === "POST" && path === "/api/analytics/heartbeat") {
+      const b = await req.json().catch(() => ({}));
+      const sessionId = String(b.sessionId || "").trim().slice(0, 64);
+      const visitorId = String(b.visitorId || sessionId || "").trim().slice(0, 64);
+      if (!sessionId || !visitorId) {
+        return jsonResp({ ok: false });
+      }
+
+      const pagePath = String(b.pagePath || "roadmap").trim().slice(0, 100);
+      const isNewPageview = Boolean(b.isNewPageview);
+      const deviceType = String(b.deviceType || "Desktop").trim().slice(0, 24);
+      const browser = String(b.browser || "Chrome").trim().slice(0, 48);
+      const referrer = b.referrer ? String(b.referrer).trim().slice(0, 240) : null;
+
+      const user = await getAuthenticatedUser(req);
+      const nowIso = new Date().toISOString();
+      const todayStr = nowIso.slice(0, 10);
+
+      const { data: existing } = await sb
+        .from("site_visits")
+        .select("id, pageviews_count, user_id, user_label")
+        .eq("session_id", sessionId)
+        .maybeSingle();
+
+      if (existing) {
+        const nextViews = Number(existing.pageviews_count || 1) + (isNewPageview ? 1 : 0);
+        // deno-lint-ignore no-explicit-any
+        const patch: Record<string, any> = {
+          current_page: pagePath,
+          last_active_at: nowIso,
+          pageviews_count: nextViews,
+        };
+        if (user) {
+          patch.user_id = user.id;
+          patch.user_label = `${user.full_name} (@${user.username})`;
+        }
+        await sb.from("site_visits").update(patch).eq("id", existing.id);
+      } else {
+        await sb.from("site_visits").insert({
+          session_id: sessionId,
+          visitor_id: visitorId,
+          user_id: user ? user.id : null,
+          user_label: user ? `${user.full_name} (@${user.username})` : "Khách truy cập",
+          current_page: pagePath,
+          entry_page: pagePath,
+          pageviews_count: 1,
+          device_type: deviceType,
+          browser,
+          referrer,
+          visit_date: todayStr,
+          started_at: nowIso,
+          last_active_at: nowIso,
+        });
+      }
+
+      if (isNewPageview || !existing) {
+        const { data: hitRow } = await sb
+          .from("site_page_hits")
+          .select("id, views_count")
+          .eq("hit_date", todayStr)
+          .eq("page_path", pagePath)
+          .maybeSingle();
+
+        if (hitRow) {
+          await sb
+            .from("site_page_hits")
+            .update({ views_count: Number(hitRow.views_count || 0) + 1 })
+            .eq("id", hitRow.id);
+        } else {
+          await sb.from("site_page_hits").insert({
+            hit_date: todayStr,
+            page_path: pagePath,
+            views_count: 1,
+          });
+        }
+      }
+
+      return jsonResp({ ok: true });
     }
 
     // ========================================================================
@@ -481,7 +706,7 @@ Deno.serve(async (req: Request) => {
           email,
           password_hash: pwHash,
           full_name: fullName,
-          avatar_emoji: body.avatarEmoji || "🍡",
+          avatar_emoji: body.avatarEmoji || "OWL",
           target_band: body.targetBand || "7.5",
           current_band: "0-3.5",
           cefr_level: "A1",
@@ -632,7 +857,7 @@ Deno.serve(async (req: Request) => {
       return jsonResp({
         success: true,
         emailSent: false,
-        message: "Đã tạo mã xác thực OTP 6 chữ số trên Supabase Cloud (hiệu lực 15 phút).",
+        message: "Đã tạo mã xác thực OTP 6 chữ số (hiệu lực 15 phút).",
         devOtpCode: otp,
       });
     }
@@ -776,6 +1001,7 @@ Deno.serve(async (req: Request) => {
             .from("users")
             .select("*")
             .eq("status", "ACTIVE")
+            .neq("role", "ADMIN")
             .order("elo_rating", { ascending: false })
             .order("pvp_wins", { ascending: false })
             .limit(50),
@@ -783,6 +1009,7 @@ Deno.serve(async (req: Request) => {
             .from("users")
             .select("*")
             .eq("status", "ACTIVE")
+            .neq("role", "ADMIN")
             .order("streak", { ascending: false })
             .order("best_streak", { ascending: false })
             .order("xp", { ascending: false })
@@ -791,6 +1018,7 @@ Deno.serve(async (req: Request) => {
             .from("users")
             .select("*")
             .eq("status", "ACTIVE")
+            .neq("role", "ADMIN")
             .order("xp", { ascending: false })
             .order("total_words_mastered", { ascending: false })
             .limit(50),
@@ -817,7 +1045,7 @@ Deno.serve(async (req: Request) => {
           }));
 
         leaderboardCache = {
-          expiresAt: Date.now() + 8_000,
+          expiresAt: Date.now() + 30_000,
           payload: {
             pvp: mapBoard(pvpU || []),
             streak: mapBoard(streakU || []),
@@ -827,13 +1055,19 @@ Deno.serve(async (req: Request) => {
       }
 
       return jsonResp(leaderboardCache.payload, 200, {
-        "Cache-Control": "public, s-maxage=8, stale-while-revalidate=30",
+        "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
       });
     }
 
     // ========================================================================
     // 5. KAHOOT-STYLE PVP 1v1 ARENA (LISTENING & WRITING)
     // ========================================================================
+    if (method === "GET" && path === "/api/pvp/practice-questions") {
+      const { data } = await sb.from("pvp_questions").select("*").order("id", { ascending: true });
+      return jsonResp((data || []).map(mapPvpQuestionDto), 200, {
+        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600",
+      });
+    }
     if (method === "POST" && path === "/api/pvp/create") {
       const user = await getAuthenticatedUser(req);
       if (!user) return errResp(401, "Vui lòng đăng nhập");
@@ -918,7 +1152,7 @@ Deno.serve(async (req: Request) => {
           vs_bot: vsBot,
           player2_id: vsBot ? 0 : null,
           player2_name: bot ? bot.name : null,
-          player2_avatar: bot ? bot.avatar : "🤖",
+          player2_avatar: bot ? bot.avatar : "BOT",
           player2_elo_before: bot ? bot.elo : 1000,
           questions_snapshot_json: JSON.stringify(selected),
           rounds_state_json: JSON.stringify(initialRounds),
@@ -943,7 +1177,7 @@ Deno.serve(async (req: Request) => {
         if (match.status === "IN_PROGRESS") return jsonResp(buildMatchView(match, user.id));
         return errResp(
           400,
-          "Bạn đang là chủ phòng này! Hãy mở cửa sổ ẩn danh đăng nhập tài khoản thứ 2 để nhập mã PIN, hoặc bấm 'Đấu ngay với AI Rival' trong phòng chờ.",
+          "Bạn đang là chủ phòng này! Hãy gửi mã PIN cho đối thủ hoặc bấm 'Đấu ngay với AI Rival' trong phòng chờ.",
         );
       }
 
@@ -1119,7 +1353,6 @@ Deno.serve(async (req: Request) => {
         updatePayload.player1_elo_delta = d1;
         updatePayload.player2_elo_delta = d2;
 
-        // Update Player 1 stats
         const { data: u1 } = await sb.from("users").select("*").eq("id", match.player1_id).maybeSingle();
         if (u1) {
           await sb
@@ -1180,7 +1413,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // ========================================================================
-    // 6. ADMIN PORTAL ENDPOINTS (ROLE_ADMIN ONLY)
+    // 6. DEDICATED ADMIN PORTAL & TRAFFIC ANALYTICS ENDPOINTS (ROLE_ADMIN ONLY)
     // ========================================================================
     if (path.startsWith("/api/admin")) {
       const admin = await getAuthenticatedUser(req);
@@ -1197,6 +1430,7 @@ Deno.serve(async (req: Request) => {
           { count: totalPvpQuestions },
           { count: totalPvpMatches },
           { data: recentMatches },
+          traffic,
         ] = await Promise.all([
           sb.from("users").select("status, current_band"),
           sb.from("roadmap_stages").select("id", { count: "exact", head: true }),
@@ -1205,6 +1439,7 @@ Deno.serve(async (req: Request) => {
           sb.from("pvp_questions").select("id", { count: "exact", head: true }),
           sb.from("pvp_matches").select("id", { count: "exact", head: true }),
           sb.from("pvp_matches").select("*").order("created_at", { ascending: false }).limit(20),
+          computeTrafficAnalytics(),
         ]);
 
         const usersList = allUsers || [];
@@ -1225,6 +1460,7 @@ Deno.serve(async (req: Request) => {
           totalPvpMatches: totalPvpMatches ?? 0,
           bandDistribution: bandDist,
           recentMatches: (recentMatches || []).map(mapMatchHistoryDto),
+          traffic,
         });
       }
 
@@ -1258,8 +1494,8 @@ Deno.serve(async (req: Request) => {
       if (method === "POST" && userResetPwMatch) {
         const targetId = Number(userResetPwMatch[1]);
         const b = await req.json();
-        const np = String(b.newPassword || "Forum@123").trim();
-        if (np.length < 6) return errResp(400, "Mật khẩu tối thiểu 6 ký tự");
+        const np = String(b.newPassword || "").trim();
+        if (np.length < 6) return errResp(400, "Mật khẩu mới cần tối thiểu 6 ký tự");
         const { data: hash } = await sb.rpc("app_hash_password", { p_raw: np });
         await sb.from("users").update({ password_hash: hash }).eq("id", targetId);
         return jsonResp({ success: true, message: "Đã đặt lại mật khẩu thành công!" });
@@ -1279,7 +1515,7 @@ Deno.serve(async (req: Request) => {
         const { data } = await sb
           .from("vocab_decks")
           .insert({
-            slug: b.slug || `ff-deck-${Date.now()}`,
+            slug: b.slug || `lx-deck-${Date.now()}`,
             stage_id: b.stageId ?? null,
             band_range: b.bandRange || "6.0-6.5",
             level: b.level || "B2",

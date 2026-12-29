@@ -24,6 +24,7 @@ public class AdminController {
     private final VocabCardRepository cardRepository;
     private final PvpQuestionRepository pvpQuestionRepository;
     private final PvpMatchRepository pvpMatchRepository;
+    private final SiteVisitRepository siteVisitRepository;
     private final PasswordEncoder passwordEncoder;
 
     public AdminController(
@@ -33,6 +34,7 @@ public class AdminController {
             VocabCardRepository cardRepository,
             PvpQuestionRepository pvpQuestionRepository,
             PvpMatchRepository pvpMatchRepository,
+            SiteVisitRepository siteVisitRepository,
             PasswordEncoder passwordEncoder
     ) {
         this.userRepository = userRepository;
@@ -41,6 +43,7 @@ public class AdminController {
         this.cardRepository = cardRepository;
         this.pvpQuestionRepository = pvpQuestionRepository;
         this.pvpMatchRepository = pvpMatchRepository;
+        this.siteVisitRepository = siteVisitRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -54,6 +57,86 @@ public class AdminController {
             bandDist.merge(u.getCurrentBand(), 1L, Long::sum);
         }
 
+        List<SiteVisitEntity> visits = siteVisitRepository.findTop500ByOrderByLastActiveAtDesc();
+        java.time.LocalDate today = java.time.LocalDate.now();
+        java.time.LocalDateTime fiveMinAgo = java.time.LocalDateTime.now().minusMinutes(5);
+
+        long onlineNow = visits.stream().filter(v -> v.getLastActiveAt() != null && !v.getLastActiveAt().isBefore(fiveMinAgo)).count();
+        long todayUnique = visits.stream().filter(v -> today.equals(v.getVisitDate())).map(SiteVisitEntity::getVisitorId).distinct().count();
+        long totalUnique = visits.stream().map(SiteVisitEntity::getVisitorId).distinct().count();
+        long todayPageviews = visits.stream().filter(v -> today.equals(v.getVisitDate())).mapToLong(SiteVisitEntity::getPageviewsCount).sum();
+        long totalPageviews = visits.stream().mapToLong(SiteVisitEntity::getPageviewsCount).sum();
+
+        List<Map<String, Object>> dailyTraffic = new ArrayList<>();
+        for (int i = 13; i >= 0; i--) {
+            java.time.LocalDate d = today.minusDays(i);
+            long dv = visits.stream().filter(v -> d.equals(v.getVisitDate())).map(SiteVisitEntity::getVisitorId).distinct().count();
+            long ds = visits.stream().filter(v -> d.equals(v.getVisitDate())).count();
+            long dp = visits.stream().filter(v -> d.equals(v.getVisitDate())).mapToLong(SiteVisitEntity::getPageviewsCount).sum();
+            dailyTraffic.add(Map.of(
+                    "date", d.toString(),
+                    "label", String.format("%02d/%02d", d.getDayOfMonth(), d.getMonthValue()),
+                    "visitors", dv,
+                    "sessions", ds,
+                    "pageviews", dp
+            ));
+        }
+
+        Map<String, Long> pageCounts = new HashMap<>();
+        Map<String, Long> deviceCounts = new HashMap<>();
+        Map<String, Long> browserCounts = new HashMap<>();
+        for (SiteVisitEntity v : visits) {
+            pageCounts.merge(v.getCurrentPage(), (long) Math.max(1, v.getPageviewsCount()), Long::sum);
+            deviceCounts.merge(v.getDeviceType(), 1L, Long::sum);
+            browserCounts.merge(v.getBrowser(), 1L, Long::sum);
+        }
+
+        List<Map<String, Object>> topPages = pageCounts.entrySet().stream()
+                .sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
+                .limit(8)
+                .map(e -> Map.<String, Object>of("pagePath", e.getKey(), "views", e.getValue()))
+                .toList();
+
+        List<Map<String, Object>> deviceBreakdown = deviceCounts.entrySet().stream()
+                .map(e -> Map.<String, Object>of("device", e.getKey(), "count", e.getValue()))
+                .toList();
+
+        List<Map<String, Object>> browserBreakdown = browserCounts.entrySet().stream()
+                .map(e -> Map.<String, Object>of("browser", e.getKey(), "count", e.getValue()))
+                .toList();
+
+        List<Map<String, Object>> recentSessions = visits.stream().limit(25).map(v -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", v.getId());
+            m.put("sessionId", v.getSessionId());
+            m.put("visitorId", v.getVisitorId());
+            m.put("userLabel", v.getUserLabel());
+            m.put("isOnline", v.getLastActiveAt() != null && !v.getLastActiveAt().isBefore(fiveMinAgo));
+            m.put("currentPage", v.getCurrentPage());
+            m.put("entryPage", v.getEntryPage());
+            m.put("pageviewsCount", v.getPageviewsCount());
+            m.put("deviceType", v.getDeviceType());
+            m.put("browser", v.getBrowser());
+            m.put("startedAt", v.getStartedAt() != null ? v.getStartedAt().toString() : null);
+            m.put("lastActiveAt", v.getLastActiveAt() != null ? v.getLastActiveAt().toString() : null);
+            return m;
+        }).toList();
+
+        Map<String, Object> traffic = new LinkedHashMap<>();
+        traffic.put("onlineNow", onlineNow);
+        traffic.put("todayUniqueVisitors", todayUnique);
+        traffic.put("todaySessions", visits.stream().filter(v -> today.equals(v.getVisitDate())).count());
+        traffic.put("todayPageviews", todayPageviews);
+        traffic.put("totalUniqueVisitors", totalUnique);
+        traffic.put("totalSessions", visits.size());
+        traffic.put("totalPageviews", totalPageviews);
+        traffic.put("authenticatedVisits", visits.stream().filter(v -> v.getUserId() != null).count());
+        traffic.put("dailyTraffic", dailyTraffic);
+        traffic.put("topPages", topPages);
+        traffic.put("deviceBreakdown", deviceBreakdown);
+        traffic.put("browserBreakdown", browserBreakdown);
+        traffic.put("recentSessions", recentSessions);
+
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("totalUsers", users.size());
         res.put("activeUsers", activeUsers);
@@ -64,6 +147,7 @@ public class AdminController {
         res.put("totalPvpMatches", pvpMatchRepository.count());
         res.put("bandDistribution", bandDist);
         res.put("recentMatches", pvpMatchRepository.findTop30ByOrderByCreatedAtDesc());
+        res.put("traffic", traffic);
         return res;
     }
 
@@ -117,7 +201,7 @@ public class AdminController {
     ) {
         AppUser target = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản"));
-        String newPass = body.getOrDefault("newPassword", "Forum@123").trim();
+        String newPass = body.getOrDefault("newPassword", "").trim();
         if (newPass.length() < 6) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu tối thiểu 6 ký tự");
         }
@@ -143,7 +227,7 @@ public class AdminController {
         VocabDeckEntity deck = new VocabDeckEntity();
         deck.setSlug(req.getSlug() != null && !req.getSlug().isBlank()
                 ? req.getSlug().trim()
-                : "ff-deck-" + System.currentTimeMillis());
+                : "lx-deck-" + System.currentTimeMillis());
         deck.setStageId(req.getStageId());
         deck.setBandRange(req.getBandRange() != null ? req.getBandRange() : "6.0-6.5");
         deck.setLevel(req.getLevel() != null ? req.getLevel() : "B2");

@@ -4,19 +4,24 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Droplets,
   Edit3,
   Grid,
   HelpCircle,
   Keyboard,
+  Lightbulb,
   Mic,
   Plus,
   RotateCcw,
+  RotateCw,
   Search,
   Sparkles,
+  Sprout,
   Star,
   Trash2,
   Trophy,
   Volume2,
+  Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { tText } from '../data/i18n'
@@ -424,24 +429,24 @@ export function FlashcardsView({
 
         <div className="mt-6 grid grid-cols-3 gap-3">
           <div className="rounded-2xl bg-amber-50 p-3.5 dark:bg-amber-500/10">
-            <div className="text-xl font-extrabold text-amber-600 dark:text-amber-400">
-              +{sessionStats.xp} XP
+            <div className="inline-flex items-center gap-1 text-xl font-extrabold tabular-nums text-amber-600 dark:text-amber-400">
+              <Zap className="h-4 w-4" aria-hidden="true" />+{sessionStats.xp} XP
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
               {tText(lang, 'Kinh nghiệm', 'Experience')}
             </div>
           </div>
           <div className="rounded-2xl bg-emerald-50 p-3.5 dark:bg-emerald-500/10">
-            <div className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
-              +{sessionStats.seeds} 🌱
+            <div className="inline-flex items-center gap-1 text-xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
+              <Sprout className="h-4 w-4" aria-hidden="true" />+{sessionStats.seeds}
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
               {tText(lang, 'Hạt giống', 'Seeds')}
             </div>
           </div>
           <div className="rounded-2xl bg-sky-50 p-3.5 dark:bg-sky-500/10">
-            <div className="text-xl font-extrabold text-sky-600 dark:text-sky-400">
-              +{sessionStats.water} 💧
+            <div className="inline-flex items-center gap-1 text-xl font-extrabold tabular-nums text-sky-600 dark:text-sky-400">
+              <Droplets className="h-4 w-4" aria-hidden="true" />+{sessionStats.water}
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
               {tText(lang, 'Giọt sương', 'Dewdrops')}
@@ -693,8 +698,12 @@ export function FlashcardsView({
                 )}
 
                 {currentCard.paraphraseChain && (
-                  <div className="rounded-xl border border-violet-200/80 bg-violet-50/70 px-3 py-2 text-xs font-bold text-violet-800 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-200">
-                    ⚡ Chuỗi Paraphrase nâng Band: {currentCard.paraphraseChain}
+                  <div className="flex items-center gap-1.5 rounded-xl border border-violet-200/80 bg-violet-50/70 px-3 py-2 text-xs font-bold text-violet-800 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-200">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {tText(lang, 'Chuỗi Paraphrase nâng Band:', 'Paraphrasing Chain:')}{' '}
+                      {currentCard.paraphraseChain}
+                    </span>
                   </div>
                 )}
               </div>
@@ -706,55 +715,72 @@ export function FlashcardsView({
           </div>
         </div>
 
-        {/* SRS Memory Rating Bar */}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {(
-            [
-              {
-                rating: 'again' as const,
-                keyHint: '1',
-                labelVi: 'Học lại',
-                labelEn: 'Again',
-                cls: 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300',
-              },
-              {
-                rating: 'hard' as const,
-                keyHint: '2',
-                labelVi: 'Hơi khó',
-                labelEn: 'Hard',
-                cls: 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
-              },
-              {
-                rating: 'good' as const,
-                keyHint: '3',
-                labelVi: 'Nhớ tốt',
-                labelEn: 'Good',
-                cls: 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
-              },
-              {
-                rating: 'easy' as const,
-                keyHint: '4',
-                labelVi: 'Rất dễ',
-                labelEn: 'Easy',
-                cls: 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300',
-              },
-            ] as const
-          ).map((btn) => (
-            <button
-              key={btn.rating}
-              type="button"
-              onClick={() => handleFlashcardRate(btn.rating)}
-              className={`flex flex-col items-center rounded-2xl border px-3 py-3 transition ${btn.cls}`}
-            >
-              <span className="text-sm font-extrabold">
-                {tText(lang, btn.labelVi, btn.labelEn)}
-              </span>
-              <span className="mt-0.5 text-[11px] opacity-80">
-                {previewNextIntervalLabel(cardProg, btn.rating, lang)} • [{btn.keyHint}]
-              </span>
-            </button>
-          ))}
-        </div>
+        {/* SRS Memory Rating Bar — Revealed ONLY After Flipping the Card */}
+        {!isFlipped ? (
+          <button
+            type="button"
+            onClick={() => setIsFlipped(true)}
+            className="btn-tactile flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 py-3.5 text-sm font-extrabold text-white shadow-sm hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+          >
+            <RotateCw className="h-4 w-4" aria-hidden="true" />
+            <span>
+              {tText(
+                lang,
+                'Lật thẻ xem nghĩa & đánh giá mức độ nhớ (Phím Space)',
+                'Flip Card to Reveal Meaning & Rate Recall (Space)',
+              )}
+            </span>
+          </button>
+        ) : (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {(
+              [
+                {
+                  rating: 'again' as const,
+                  keyHint: '1',
+                  labelVi: 'Quên',
+                  labelEn: 'Again',
+                  cls: 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300',
+                },
+                {
+                  rating: 'hard' as const,
+                  keyHint: '2',
+                  labelVi: 'Hơi khó',
+                  labelEn: 'Hard',
+                  cls: 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
+                },
+                {
+                  rating: 'good' as const,
+                  keyHint: '3',
+                  labelVi: 'Nhớ tốt',
+                  labelEn: 'Good',
+                  cls: 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
+                },
+                {
+                  rating: 'easy' as const,
+                  keyHint: '4',
+                  labelVi: 'Rất dễ',
+                  labelEn: 'Easy',
+                  cls: 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300',
+                },
+              ] as const
+            ).map((btn) => (
+              <button
+                key={btn.rating}
+                type="button"
+                onClick={() => handleFlashcardRate(btn.rating)}
+                className={`btn-tactile flex flex-col items-center rounded-2xl border px-3 py-3 ${btn.cls}`}
+              >
+                <span className="text-sm font-extrabold">
+                  {tText(lang, btn.labelVi, btn.labelEn)}
+                </span>
+                <span className="mt-0.5 text-[11px] font-semibold tabular-nums opacity-85">
+                  {previewNextIntervalLabel(cardProg, btn.rating, lang)} • [{btn.keyHint}]
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     )
   }
@@ -1022,7 +1048,7 @@ export function FlashcardsView({
               disabled={spellingSubmitted}
               onChange={(e) => setSpellingInput(e.target.value)}
               placeholder={tText(lang, 'Nhập từ tiếng Anh tại đây...', 'Type the English word...')}
-              className="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-base font-bold text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              className="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-base font-bold text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-800"
             />
 
             <div className="flex items-center justify-between">
@@ -1030,9 +1056,10 @@ export function FlashcardsView({
                 type="button"
                 disabled={spellingSubmitted}
                 onClick={() => setHintCount((h) => Math.min(currentCard.word.length, h + 1))}
-                className="text-xs font-semibold text-slate-500 hover:text-emerald-600 dark:text-slate-400"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-emerald-600 dark:text-slate-400"
               >
-                💡 {tText(lang, 'Mở gợi ý chữ cái', 'Reveal Hint Letter')}
+                <Lightbulb className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                <span>{tText(lang, 'Mở gợi ý chữ cái', 'Reveal Hint Letter')}</span>
               </button>
               <button
                 type="submit"
@@ -1160,10 +1187,10 @@ export function FlashcardsView({
               setEditingDeck(undefined)
               setShowCustomModal(true)
             }}
-            className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+            className="btn-tactile mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
           >
-            <Sparkles className="h-4 w-4" />
-            {tText(lang, '+ Tạo / Import Bộ Thẻ Mới', '+ Create / Import Deck')}
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>{tText(lang, 'Tạo hoặc Nhập Bộ Thẻ Mới', 'Create or Import Deck')}</span>
           </button>
         </div>
       </div>
@@ -1315,10 +1342,10 @@ export function FlashcardsView({
                   </div>
                 </div>
 
-                <h3 className="mt-3 text-lg font-extrabold text-slate-900 dark:text-white">
+                <h3 className="mt-3 text-lg font-extrabold leading-snug text-slate-900 dark:text-white">
                   {title}
                 </h3>
-                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                   {tText(lang, deck.descriptionVi, deck.descriptionEn)}
                 </p>
 
@@ -1360,8 +1387,8 @@ export function FlashcardsView({
                     onClick={() => startSession(deckCards, title, 'quiz')}
                     className="flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 py-2 text-[11px] font-bold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/50 disabled:opacity-40 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-200"
                   >
-                    <HelpCircle className="h-3.5 w-3.5 text-amber-500" />
-                    Quiz
+                    <HelpCircle className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                    <span>{tText(lang, 'Trắc nghiệm', 'Quiz')}</span>
                   </button>
                   <button
                     type="button"

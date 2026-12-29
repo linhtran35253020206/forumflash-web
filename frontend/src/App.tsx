@@ -16,7 +16,8 @@ import {
 } from 'lucide-react'
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { AuthModal } from './components/AuthModal'
-import { MochiCompanionWidget, MochiSvg } from './components/MochiMascot'
+import { AvatarBadge, LexiArenaLogo } from './components/BrandIcons'
+import { MochiCompanionWidget } from './components/MochiMascot'
 import { RoadmapView } from './components/RoadmapView'
 
 const FlashcardsView = lazy(() =>
@@ -43,6 +44,7 @@ const SettingsView = lazy(() =>
 const AdminView = lazy(() =>
   import('./components/AdminView').then((m) => ({ default: m.AdminView })),
 )
+
 import { PLANT_SPECIES } from './data/gamificationData'
 import { tText, translations } from './data/i18n'
 import type {
@@ -64,6 +66,7 @@ import {
   apiBootstrapCurriculum,
   apiGetMe,
   apiSyncStudyState,
+  apiTrackHeartbeat,
   apiUpsertCardProgress,
   getAuthToken,
   setAuthToken,
@@ -77,14 +80,19 @@ import {
   saveUserState,
 } from './utils/storage'
 
+function detectAdminPath(): boolean {
+  if (typeof window === 'undefined') return false
+  return window.location.pathname.toLowerCase().startsWith('/admin')
+}
+
 export function App() {
   const [state, setState] = useState<UserState>(() => loadUserState())
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => detectAdminPath())
   const [activeTab, setActiveTab] = useState<AppTab>('roadmap')
   const [pendingDeckId, setPendingDeckId] = useState<string | null>(null)
   const [pendingLessonId, setPendingLessonId] = useState<string | null>(null)
   const [pendingPvpBand, setPendingPvpBand] = useState<string | null>(null)
 
-  // Full-stack SQL Server State
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | 'forgot' | null>(null)
   const [stages, setStages] = useState<RoadmapStageDto[]>([])
@@ -94,9 +102,29 @@ export function App() {
   const [rawCards, setRawCards] = useState<ServerCardRaw[]>([])
 
   const syncTimerRef = useRef<number | null>(null)
+  const lastTrackedPageRef = useRef<string | null>(null)
 
   const lang = state.settings.language
   const t = translations[lang]
+
+  // Listen to browser Back / Forward between '/' and '/admin'
+  useEffect(() => {
+    const onPopState = () => {
+      setIsAdminRoute(detectAdminPath())
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  const navigateAdminPortal = useCallback((enterAdmin: boolean) => {
+    if (typeof window !== 'undefined') {
+      const targetUrl = enterAdmin ? '/admin' : '/'
+      if (window.location.pathname !== targetUrl) {
+        window.history.pushState({}, '', targetUrl)
+      }
+    }
+    setIsAdminRoute(enterAdmin)
+  }, [])
 
   const hydrateUserIntoLocalState = useCallback((user: AuthUser) => {
     setAuthUser(user)
@@ -171,7 +199,7 @@ export function App() {
         })
       }
     } catch {
-      // Backend offline -> gracefully falls back to built-in decks
+      // Gracefully falls back to built-in decks when offline
     }
   }, [])
 
@@ -199,10 +227,27 @@ export function App() {
       }
       await loadCurriculumFromServer()
     }
-    init()
+    void init()
   }, [hydrateUserIntoLocalState, loadCurriculumFromServer])
 
-  // Sync theme, font size, localStorage, and debounced SQL Server Cloud Sync
+  // Real-time Visitor Traffic Telemetry (Pageviews + 90s Keepalive for Live Online Counter)
+  useEffect(() => {
+    const currentPageKey = isAdminRoute ? '/admin' : activeTab
+    if (lastTrackedPageRef.current !== currentPageKey) {
+      lastTrackedPageRef.current = currentPageKey
+      void apiTrackHeartbeat(currentPageKey, true)
+    }
+
+    const keepAlive = window.setInterval(() => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void apiTrackHeartbeat(isAdminRoute ? '/admin' : activeTab, false)
+      }
+    }, 90_000)
+
+    return () => window.clearInterval(keepAlive)
+  }, [activeTab, isAdminRoute, authUser?.id])
+
+  // Sync theme, font size, localStorage, and debounced Cloud Sync
   useEffect(() => {
     const root = document.documentElement
     if (state.settings.theme === 'dark') {
@@ -513,86 +558,148 @@ export function App() {
   const handleLogout = () => {
     setAuthToken(null)
     setAuthUser(null)
-    if (activeTab === 'admin') setActiveTab('roadmap')
   }
 
-  const navItems: { id: AppTab; label: string; icon: typeof Map; badge?: string }[] = [
-    { id: 'roadmap', label: t.nav.roadmap, icon: Map },
-    { id: 'flashcards', label: t.nav.flashcards, icon: BookOpen },
-    { id: 'grammar', label: t.nav.grammar, icon: GraduationCap },
-    { id: 'pvp', label: t.nav.pvp, icon: Swords, badge: '1v1' },
-    { id: 'leaderboard', label: t.nav.leaderboard, icon: Trophy },
-    { id: 'garden', label: t.nav.garden, icon: Sprout },
-    { id: 'stats', label: t.nav.stats, icon: BarChart3 },
-    { id: 'settings', label: t.nav.settings, icon: Settings },
-    ...(authUser?.role === 'ADMIN'
-      ? [{ id: 'admin' as AppTab, label: t.nav.admin, icon: ShieldCheck, badge: 'SQL' }]
-      : []),
+  // =========================================================================
+  // STANDALONE DEDICATED ADMIN PORTAL ROUTE (/admin)
+  // =========================================================================
+  if (isAdminRoute) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-slate-950 text-xs font-bold text-slate-400">
+            Đang khởi tải Cổng Quản trị LexiArena...
+          </div>
+        }
+      >
+        <AdminView
+          authUser={authUser}
+          stages={stages}
+          rawDecks={rawDecks}
+          rawCards={rawCards}
+          onAuthenticatedAdmin={(user) => {
+            hydrateUserIntoLocalState(user)
+            void loadCurriculumFromServer()
+          }}
+          onLogoutAdmin={handleLogout}
+          onExitAdminPortal={() => navigateAdminPortal(false)}
+          onCurriculumChanged={() => {
+            void loadCurriculumFromServer()
+          }}
+        />
+      </Suspense>
+    )
+  }
+
+  // =========================================================================
+  // GROUPED LEARNER NAVIGATION (CLEAN HIERARCHY, MOBILE BOTTOM NAV <= 5)
+  // =========================================================================
+  const navGroups: {
+    groupLabel: string
+    items: { id: AppTab; label: string; icon: typeof Map; badge?: string }[]
+  }[] = [
+    {
+      groupLabel: t.navGroups.learn,
+      items: [
+        { id: 'roadmap', label: t.nav.roadmap, icon: Map },
+        { id: 'flashcards', label: t.nav.flashcards, icon: BookOpen },
+        { id: 'grammar', label: t.nav.grammar, icon: GraduationCap },
+      ],
+    },
+    {
+      groupLabel: t.navGroups.compete,
+      items: [
+        { id: 'pvp', label: t.nav.pvp, icon: Swords, badge: '1v1' },
+        { id: 'leaderboard', label: t.nav.leaderboard, icon: Trophy },
+      ],
+    },
+    {
+      groupLabel: t.navGroups.personal,
+      items: [
+        { id: 'garden', label: t.nav.garden, icon: Sprout },
+        { id: 'stats', label: t.nav.stats, icon: BarChart3 },
+        { id: 'settings', label: t.nav.settings, icon: Settings },
+      ],
+    },
+  ]
+
+  // Strictly 5 core items on Mobile Bottom Bar (ui-ux-pro-max Priority #9)
+  const mobileBottomItems: { id: AppTab; label: string; icon: typeof Map }[] = [
+    { id: 'roadmap', label: tText(lang, 'Lộ trình', 'Map'), icon: Map },
+    { id: 'flashcards', label: tText(lang, 'Từ vựng', 'Vocab'), icon: BookOpen },
+    { id: 'pvp', label: tText(lang, 'Đấu 1v1', '1v1'), icon: Swords },
+    { id: 'leaderboard', label: tText(lang, 'Xếp hạng', 'Ranks'), icon: Trophy },
+    { id: 'settings', label: tText(lang, 'Cá nhân', 'Account'), icon: Settings },
   ]
 
   return (
-    <div className="min-h-screen bg-[#F7FAF8] text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-screen bg-[#F6F9F8] text-slate-900 transition-colors dark:bg-[#070B14] dark:text-slate-100">
       <div className="mx-auto flex max-w-7xl">
         {/* Desktop Sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col justify-between overflow-y-auto border-r border-slate-200/80 bg-white/90 p-5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90 lg:flex">
-          <div className="space-y-5">
+        <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col justify-between overflow-y-auto border-r border-slate-200/80 bg-white/95 p-5 backdrop-blur-md dark:border-slate-800/90 dark:bg-slate-900/95 lg:flex">
+          <div className="space-y-6">
             {/* Brand Logo */}
             <div
               onClick={() => setActiveTab('roadmap')}
               className="flex cursor-pointer items-center gap-3 px-1"
             >
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-sm">
-                <MochiSvg mood="happy" size={38} />
-              </div>
+              <LexiArenaLogo size={42} />
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
-                    ForumFlash
+                    LexiArena
                   </span>
                   <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
                     IELTS 9.0+
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {tText(lang, 'Lộ trình Huy Forum & PvP 1v1', 'Huy Forum Map & 1v1 Arena')}
+                  {tText(lang, 'Học viện Từ vựng & Đấu trường 1v1', 'Academic Lexicon & 1v1 Arena')}
                 </p>
               </div>
             </div>
 
-            {/* Navigation */}
-            <nav className="space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon
-                const isActive = activeTab === item.id
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-bold transition ${
-                      isActive
-                        ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20'
-                        : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70'
-                    }`}
-                  >
-                    <span className="flex items-center gap-3">
-                      <Icon className="h-4.5 w-4.5" />
-                      <span>{item.label}</span>
-                    </span>
-                    {item.badge && (
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-black ${
+            {/* Grouped Navigation */}
+            <nav className="space-y-4" aria-label="Main navigation">
+              {navGroups.map((group) => (
+                <div key={group.groupLabel} className="space-y-1">
+                  <div className="px-3 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+                    {group.groupLabel}
+                  </div>
+                  {group.items.map((item) => {
+                    const Icon = item.icon
+                    const isActive = activeTab === item.id
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveTab(item.id)}
+                        className={`btn-tactile flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-bold ${
                           isActive
-                            ? 'bg-white/20 text-white'
-                            : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                            ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/20'
+                            : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/75'
                         }`}
                       >
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
+                        <span className="flex items-center gap-3">
+                          <Icon className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </span>
+                        {item.badge && (
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-black ${
+                              isActive
+                                ? 'bg-white/20 text-white'
+                                : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300'
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              ))}
             </nav>
           </div>
 
@@ -612,63 +719,77 @@ export function App() {
         {/* Main Content Column */}
         <div className="flex min-h-screen min-w-0 flex-1 flex-col pb-24 lg:pb-10">
           {/* Top Header Bar */}
-          <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 px-4 py-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85 sm:px-7">
+          <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 px-4 py-3 backdrop-blur-md dark:border-slate-800/90 dark:bg-slate-900/85 sm:px-7">
             <div className="flex items-center justify-between gap-3">
               {/* Mobile Logo */}
               <div
                 onClick={() => setActiveTab('roadmap')}
                 className="flex cursor-pointer items-center gap-2 lg:hidden"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600">
-                  <MochiSvg mood="happy" size={30} />
-                </div>
+                <LexiArenaLogo size={34} />
                 <span className="text-base font-extrabold text-slate-900 dark:text-white">
-                  ForumFlash
+                  LexiArena
                 </span>
               </div>
 
-              {/* Desktop Active Section Label */}
+              {/* Desktop Tagline + Mobile Secondary Quick Access */}
               <div className="hidden text-xs font-bold text-slate-500 dark:text-slate-400 lg:block">
                 {t.appTagline}
               </div>
 
               {/* Gamification Pills, Auth Pill & Quick Controls */}
               <div className="flex items-center gap-2">
-                <div
-                  title={t.statsBar.streak}
-                  className="inline-flex items-center gap-1 rounded-xl bg-amber-50 px-2.5 py-1.5 text-xs font-extrabold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
-                >
-                  <Flame className="h-3.5 w-3.5 fill-current text-amber-500" />
-                  <span>{state.stats.streak}</span>
-                </div>
+                {authUser?.role === 'ADMIN' && (
+                  <button
+                    type="button"
+                    onClick={() => navigateAdminPortal(true)}
+                    className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-extrabold text-amber-300 hover:bg-slate-800 dark:bg-amber-500/20 dark:text-amber-300"
+                    title="Mở Cổng Quản trị (/admin)"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">/admin</span>
+                  </button>
+                )}
 
-                <div
-                  title={t.statsBar.xp}
-                  className="hidden items-center gap-1 rounded-xl bg-emerald-50 px-2.5 py-1.5 text-xs font-extrabold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 sm:inline-flex"
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('stats')}
+                  title={t.statsBar.streak}
+                  className="inline-flex items-center gap-1 rounded-xl bg-amber-50 px-2.5 py-1.5 text-xs font-extrabold tabular-nums text-amber-700 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300"
                 >
-                  <Zap className="h-3.5 w-3.5 fill-current text-emerald-500" />
-                  <span>{state.stats.xp} XP</span>
-                </div>
+                  <Flame className="h-3.5 w-3.5 fill-current text-amber-500" aria-hidden="true" />
+                  <span>{state.stats.streak}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('stats')}
+                  title={t.statsBar.xp}
+                  className="hidden items-center gap-1 rounded-xl bg-emerald-50 px-2.5 py-1.5 text-xs font-extrabold tabular-nums text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300 sm:inline-flex"
+                >
+                  <Zap className="h-3.5 w-3.5 fill-current text-emerald-500" aria-hidden="true" />
+                  <span>{state.stats.xp.toLocaleString()} XP</span>
+                </button>
 
                 {authUser ? (
                   <button
                     type="button"
-                    onClick={() => setActiveTab(authUser.role === 'ADMIN' ? 'admin' : 'settings')}
-                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs font-extrabold text-slate-800 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-white"
+                    onClick={() => setActiveTab('settings')}
+                    className="btn-tactile inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 py-1 pr-2.5 pl-1.5 text-xs font-extrabold text-slate-800 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-white"
                   >
-                    <span>{authUser.avatarEmoji}</span>
-                    <span className="max-w-[110px] truncate">{authUser.fullName}</span>
-                    <span className="rounded-md bg-indigo-600 px-1.5 py-0.5 text-[10px] font-black text-white">
-                      {authUser.eloRating} ELO
+                    <AvatarBadge avatar={authUser.avatarEmoji} size="sm" />
+                    <span className="hidden max-w-[110px] truncate sm:inline">{authUser.fullName}</span>
+                    <span className="rounded-md bg-indigo-600 px-1.5 py-0.5 text-[10px] font-black tabular-nums text-white">
+                      {authUser.eloRating}
                     </span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setAuthModalMode('login')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                    className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
                   >
-                    <LogIn className="h-3.5 w-3.5" />
+                    <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{tText(lang, 'Đăng nhập', 'Sign In')}</span>
                   </button>
                 )}
@@ -686,7 +807,7 @@ export function App() {
                     }))
                   }
                   className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  title={tText(lang, 'Đổi ngôn ngữ VI/EN', 'Toggle VI/EN')}
+                  aria-label={tText(lang, 'Đổi ngôn ngữ VI/EN', 'Toggle VI/EN')}
                 >
                   {lang === 'vi' ? 'VI' : 'EN'}
                 </button>
@@ -704,7 +825,7 @@ export function App() {
                     }))
                   }
                   className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  title={tText(lang, 'Chế độ Sáng/Tối', 'Toggle Dark Mode')}
+                  aria-label={tText(lang, 'Chế độ Sáng/Tối', 'Toggle Dark Mode')}
                 >
                   {state.settings.theme === 'dark' ? (
                     <Sun className="h-4 w-4 text-amber-400" />
@@ -721,135 +842,127 @@ export function App() {
             <Suspense
               fallback={
                 <div className="flex h-48 items-center justify-center rounded-3xl border border-slate-200/70 bg-white/70 text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-900/70">
-                  ⚡ Đang tải phân hệ...
+                  {tText(lang, 'Đang tải phân hệ học tập...', 'Loading module...')}
                 </div>
               }
             >
-            {activeTab === 'roadmap' && (
-              <RoadmapView
-                state={state}
-                authUser={authUser}
-                stages={stages}
-                serverDecks={serverDecks}
-                serverCards={serverCards}
-                onOpenDeck={(deckId) => {
-                  setPendingDeckId(deckId)
-                  setActiveTab('flashcards')
-                }}
-                onOpenGrammar={(lessonId) => {
-                  setPendingLessonId(lessonId)
-                  setActiveTab('grammar')
-                }}
-                onOpenGarden={() => setActiveTab('garden')}
-                onOpenPvpBand={(band) => {
-                  setPendingPvpBand(band)
-                  setActiveTab('pvp')
-                }}
-                onClaimChest={handleClaimChest}
-                onFinishPlacement={handleFinishPlacement}
-              />
-            )}
+              {activeTab === 'roadmap' && (
+                <RoadmapView
+                  state={state}
+                  authUser={authUser}
+                  stages={stages}
+                  serverDecks={serverDecks}
+                  serverCards={serverCards}
+                  onOpenDeck={(deckId) => {
+                    setPendingDeckId(deckId)
+                    setActiveTab('flashcards')
+                  }}
+                  onOpenGrammar={(lessonId) => {
+                    setPendingLessonId(lessonId)
+                    setActiveTab('grammar')
+                  }}
+                  onOpenGarden={() => setActiveTab('garden')}
+                  onOpenPvpBand={(band) => {
+                    setPendingPvpBand(band)
+                    setActiveTab('pvp')
+                  }}
+                  onClaimChest={handleClaimChest}
+                  onFinishPlacement={handleFinishPlacement}
+                />
+              )}
 
-            {activeTab === 'flashcards' && (
-              <FlashcardsView
-                state={state}
-                serverDecks={serverDecks}
-                serverCards={serverCards}
-                initialDeckId={pendingDeckId}
-                onClearInitialDeck={() => setPendingDeckId(null)}
-                onRateCard={handleRateCard}
-                onToggleStar={handleToggleStar}
-                onCompleteSession={handleCompleteFlashcardSession}
-                onSaveCustomDeck={handleSaveCustomDeck}
-                onDeleteCustomDeck={handleDeleteCustomDeck}
-                onDeleteCustomCard={handleDeleteCustomCard}
-              />
-            )}
+              {activeTab === 'flashcards' && (
+                <FlashcardsView
+                  state={state}
+                  serverDecks={serverDecks}
+                  serverCards={serverCards}
+                  initialDeckId={pendingDeckId}
+                  onClearInitialDeck={() => setPendingDeckId(null)}
+                  onRateCard={handleRateCard}
+                  onToggleStar={handleToggleStar}
+                  onCompleteSession={handleCompleteFlashcardSession}
+                  onSaveCustomDeck={handleSaveCustomDeck}
+                  onDeleteCustomDeck={handleDeleteCustomDeck}
+                  onDeleteCustomCard={handleDeleteCustomCard}
+                />
+              )}
 
-            {activeTab === 'grammar' && (
-              <GrammarView
-                state={state}
-                initialLessonId={pendingLessonId}
-                onClearInitialLesson={() => setPendingLessonId(null)}
-                onCompleteGrammar={handleCompleteGrammar}
-              />
-            )}
+              {activeTab === 'grammar' && (
+                <GrammarView
+                  state={state}
+                  initialLessonId={pendingLessonId}
+                  onClearInitialLesson={() => setPendingLessonId(null)}
+                  onCompleteGrammar={handleCompleteGrammar}
+                />
+              )}
 
-            {activeTab === 'pvp' && (
-              <PvpArenaView
-                lang={lang}
-                accentVoice={state.settings.accentVoice}
-                authUser={authUser}
-                initialBandFilter={pendingPvpBand}
-                onRequireAuth={() => setAuthModalMode('login')}
-                onRefreshUser={() => {
-                  refreshMe()
-                }}
-              />
-            )}
+              {activeTab === 'pvp' && (
+                <PvpArenaView
+                  lang={lang}
+                  accentVoice={state.settings.accentVoice}
+                  authUser={authUser}
+                  guestName={state.profile.name}
+                  initialBandFilter={pendingPvpBand}
+                  onRequireAuth={() => setAuthModalMode('login')}
+                  onRefreshUser={() => {
+                    void refreshMe()
+                  }}
+                />
+              )}
 
-            {activeTab === 'leaderboard' && (
-              <LeaderboardView
-                lang={lang}
-                authUser={authUser}
-                onGoPvp={() => setActiveTab('pvp')}
-              />
-            )}
+              {activeTab === 'leaderboard' && (
+                <LeaderboardView
+                  lang={lang}
+                  authUser={authUser}
+                  onGoPvp={() => setActiveTab('pvp')}
+                />
+              )}
 
-            {activeTab === 'garden' && (
-              <GardenView
-                state={state}
-                onPlantSeed={handlePlantSeed}
-                onWaterPlant={handleWaterPlant}
-                onHarvestReplant={handleHarvestReplant}
-              />
-            )}
+              {activeTab === 'garden' && (
+                <GardenView
+                  state={state}
+                  onPlantSeed={handlePlantSeed}
+                  onWaterPlant={handleWaterPlant}
+                  onHarvestReplant={handleHarvestReplant}
+                />
+              )}
 
-            {activeTab === 'stats' && <StatsView state={state} serverCards={serverCards} />}
+              {activeTab === 'stats' && <StatsView state={state} serverCards={serverCards} />}
 
-            {activeTab === 'settings' && (
-              <SettingsView
-                state={state}
-                authUser={authUser}
-                onOpenAuthModal={(m) => setAuthModalMode(m)}
-                onLogout={handleLogout}
-                onRefreshAuthUser={(u) => setAuthUser(u)}
-                onUpdateProfile={(patch) =>
-                  setState((prev) => ({
-                    ...prev,
-                    profile: { ...prev.profile, ...patch },
-                  }))
-                }
-                onUpdateSettings={(patch) =>
-                  setState((prev) => ({
-                    ...prev,
-                    settings: { ...prev.settings, ...patch },
-                  }))
-                }
-                onImportState={(imported) => setState(imported)}
-                onResetState={() => setState(createDefaultUserState())}
-              />
-            )}
-
-            {activeTab === 'admin' && (
-              <AdminView
-                authUser={authUser}
-                stages={stages}
-                rawDecks={rawDecks}
-                rawCards={rawCards}
-                onCurriculumChanged={() => {
-                  loadCurriculumFromServer()
-                }}
-              />
-            )}
+              {activeTab === 'settings' && (
+                <SettingsView
+                  state={state}
+                  authUser={authUser}
+                  onOpenAuthModal={(m) => setAuthModalMode(m)}
+                  onLogout={handleLogout}
+                  onRefreshAuthUser={(u) => setAuthUser(u)}
+                  onUpdateProfile={(patch) =>
+                    setState((prev) => ({
+                      ...prev,
+                      profile: { ...prev.profile, ...patch },
+                    }))
+                  }
+                  onUpdateSettings={(patch) =>
+                    setState((prev) => ({
+                      ...prev,
+                      settings: { ...prev.settings, ...patch },
+                    }))
+                  }
+                  onImportState={(imported) => setState(imported)}
+                  onResetState={() => setState(createDefaultUserState())}
+                />
+              )}
             </Suspense>
           </main>
         </div>
       </div>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-around overflow-x-auto border-t border-slate-200 bg-white/95 px-1 py-2 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden">
-        {navItems.slice(0, 6).map((item) => {
+      {/* Mobile Bottom Navigation — Strictly 5 Core Tabs with Safe Touch Targets */}
+      <nav
+        aria-label="Mobile bottom navigation"
+        className="fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white/95 px-1 py-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden"
+      >
+        {mobileBottomItems.map((item) => {
           const Icon = item.icon
           const isActive = activeTab === item.id
           return (
@@ -857,13 +970,13 @@ export function App() {
               key={item.id}
               type="button"
               onClick={() => setActiveTab(item.id)}
-              className={`flex flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-bold transition ${
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-bold transition ${
                 isActive
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              <Icon className="h-5 w-5" />
+              <Icon className="h-5 w-5" aria-hidden="true" />
               <span className="truncate">{item.label}</span>
             </button>
           )
@@ -878,7 +991,7 @@ export function App() {
           onClose={() => setAuthModalMode(null)}
           onAuthenticated={(user) => {
             hydrateUserIntoLocalState(user)
-            loadCurriculumFromServer()
+            void loadCurriculumFromServer()
           }}
         />
       )}
