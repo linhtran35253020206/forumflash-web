@@ -6,6 +6,7 @@ import type {
   PvpMatchView,
   PvpMode,
   PvpQuestionType,
+  PvpQuestionView,
   PvpSkill,
   RoadmapStageDto,
   VocabCard,
@@ -380,8 +381,30 @@ export async function apiUpsertCardProgress(payload: {
 }
 
 // ============================================================================
-// PVP 1v1 KAHOOT ARENA (4 SKILLS x 5 MECHANICS x 21 EXAM DECKS)
+// PVP 1v1 KAHOOT ARENA (INFINITE SEEDED FORGE: 10 / 15 / 30 / 50 ROUNDS)
 // ============================================================================
+export interface PvpForgeRequest {
+  seed?: string
+  count: 10 | 15 | 30 | 50
+  scopeStage?: number | null
+  maxStage?: number
+  mode: PvpMode
+  questionTypeFilter?: string
+  focusWords?: string[]
+}
+
+export async function apiForgePvpQuestions(payload: PvpForgeRequest): Promise<{
+  seed: string
+  scopeLabel: string
+  totalRounds: number
+  questions: PvpQuestionView[]
+}> {
+  return apiFetch('/pvp/forge', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
 export async function apiGetPvpExamDecks(): Promise<PvpExamDeckSummary[]> {
   return apiFetch('/pvp/decks')
 }
@@ -399,9 +422,13 @@ export async function apiGetPvpPracticeQuestions(params?: {
 
 export async function apiCreatePvpMatch(payload: {
   mode: PvpMode
-  bandFilter: string
+  bandFilter?: string
   deckCode?: string | null
   stageOrder?: number | null
+  seed?: string
+  scopeStage?: number | null
+  maxStage?: number
+  focusWords?: string[]
   questionTypeFilter?: string
   totalRounds: number
   vsBot: boolean

@@ -1,5 +1,14 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
+import {
+  forgeQuestions,
+  normalizeSeed,
+  randomSeed,
+  type ForgeCard,
+  type ForgeOptions,
+  type ForgeSkill,
+} from "./questionForge.ts";
+import { GRAMMAR_BANK } from "./grammarBank.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -41,8 +50,14 @@ let pvpQuestionsCache: {
   decks: any[];
 } | null = null;
 
+let forgeCardsCache: {
+  expiresAt: number;
+  cards: ForgeCard[];
+} | null = null;
+
 function invalidateCatalogCache() {
   catalogCache = null;
+  forgeCardsCache = null;
 }
 
 function invalidateLeaderboardCache() {
@@ -428,6 +443,94 @@ async function getPvpBankCached() {
   return pvpQuestionsCache;
 }
 
+async function getForgeCardsCached(): Promise<ForgeCard[]> {
+  if (forgeCardsCache && forgeCardsCache.expiresAt > Date.now()) {
+    return forgeCardsCache.cards;
+  }
+  const { data: sysDecks } = await sb
+    .from("vocab_decks")
+    .select("id")
+    .eq("system_deck", true);
+  // deno-lint-ignore no-explicit-any
+  const deckIds = (sysDecks || []).map((d: any) => d.id);
+  // deno-lint-ignore no-explicit-any
+  let rows: any[] = [];
+  if (deckIds.length > 0) {
+    const { data } = await sb
+      .from("vocab_cards")
+      .select("*")
+      .in("deck_id", deckIds)
+      .order("id", { ascending: true });
+    rows = data || [];
+  }
+  const cards: ForgeCard[] = rows.map(mapCardDto);
+  forgeCardsCache = {
+    expiresAt: Date.now() + 300_000,
+    cards,
+  };
+  return cards;
+}
+
+const ALLOWED_FORGE_COUNTS = new Set([10, 15, 30, 50]);
+const VALID_FORGE_SKILLS = new Set(["MIXED", "VOCABULARY", "GRAMMAR", "LISTENING", "WRITING"]);
+const VALID_FORGE_TYPES = new Set([
+  "ALL",
+  "MCQ",
+  "TRUE_FALSE",
+  "FILL_BLANK",
+  "SENTENCE_ORDER",
+  "WORD_UPGRADE",
+]);
+
+// deno-lint-ignore no-explicit-any
+function buildForgeOptions(b: any): { options: ForgeOptions; scopeLabel: string } {
+  const rawCount = Number(b?.count ?? b?.totalRounds ?? 10);
+  const count = ALLOWED_FORGE_COUNTS.has(rawCount) ? rawCount : 10;
+
+  const rawScope = Number(b?.scopeStage);
+  let minStage = 1;
+  let maxStage = 7;
+  let scopeLabel = "Chặng 1–7";
+  if (Number.isFinite(rawScope) && rawScope >= 1 && rawScope <= 7) {
+    const s = Math.round(rawScope);
+    minStage = s;
+    maxStage = s;
+    scopeLabel = `Chặng ${s}`;
+  } else {
+    const rawMax = Number(b?.maxStage ?? 7);
+    maxStage = Number.isFinite(rawMax) ? Math.max(1, Math.min(7, Math.round(rawMax))) : 7;
+    scopeLabel = maxStage === 1 ? "Chặng 1" : `Chặng 1–${maxStage}`;
+  }
+
+  const rawMode = String(b?.mode ?? b?.skill ?? "MIXED").toUpperCase();
+  const skill = (VALID_FORGE_SKILLS.has(rawMode) ? rawMode : "MIXED") as ForgeSkill;
+
+  const rawType = String(b?.questionTypeFilter ?? b?.questionType ?? "ALL").toUpperCase();
+  const questionType = VALID_FORGE_TYPES.has(rawType) ? rawType : "ALL";
+
+  const focusWords: string[] = Array.isArray(b?.focusWords)
+    ? b.focusWords
+        .slice(0, 300)
+        .map((w: unknown) => String(w ?? "").trim().slice(0, 40))
+        .filter((w: string) => w.length > 0)
+    : [];
+
+  const seed = normalizeSeed(b?.seed) || randomSeed();
+
+  return {
+    options: {
+      seed,
+      count,
+      minStage,
+      maxStage,
+      skill,
+      questionType,
+      focusWords,
+    },
+    scopeLabel,
+  };
+}
+
 function countStreakBefore(rounds: RoundState[], idx: number, isP1: boolean): number {
   let st = 0;
   for (let i = idx - 1; i >= 0; i--) {
@@ -677,16 +780,15 @@ Deno.serve(async (req: Request) => {
 
     // 1. HEALTH CHECK
     if (method === "GET" && (path === "/api/health" || path === "/")) {
-      const [{ count: usersCount }, { count: cardsCount }] = await Promise.all([
-        sb.from("users").select("id", { count: "exact", head: true }),
-        sb.from("vocab_cards").select("id", { count: "exact", head: true }),
-      ]);
+      const { count: usersCount } = await sb
+        .from("users")
+        .select("id", { count: "exact", head: true });
       return jsonResp({
         service: "LexiArena Cloud API",
+        version: "4.0.0",
         status: "UP",
         database: "Supabase PostgreSQL (ap-southeast-1 Singapore)",
         usersCount: usersCount ?? 0,
-        cardsCount: cardsCount ?? 0,
         serverTime: new Date().toISOString(),
       });
     }
@@ -1184,16 +1286,31 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // Public Infinite Seeded Question Forge (Guest AI Practice)
+    if (method === "POST" && path === "/api/pvp/forge") {
+      const b = await req.json().catch(() => ({}));
+      const { options, scopeLabel } = buildForgeOptions(b);
+      const [cards, bank] = await Promise.all([
+        getForgeCardsCached(),
+        getPvpBankCached(),
+      ]);
+      const questions = forgeQuestions(
+        { cards, grammar: GRAMMAR_BANK, bank: bank.questions },
+        options,
+      );
+      return jsonResp({
+        seed: options.seed,
+        scopeLabel,
+        totalRounds: questions.length,
+        questions,
+      });
+    }
+
     if (method === "POST" && path === "/api/pvp/create") {
       const user = await getAuthenticatedUser(req);
       if (!user) return errResp(401, "Vui lòng đăng nhập");
       const b = await req.json();
-      const mode = String(b.mode || "MIXED").toUpperCase();
-      const bandFilter = String(b.bandFilter || "ALL");
-      const deckCode = b.deckCode ? String(b.deckCode).trim() : null;
-      const stageOrder = b.stageOrder ? Number(b.stageOrder) : null;
-      const questionTypeFilter = b.questionTypeFilter ? String(b.questionTypeFilter).toUpperCase() : "ALL";
-      const totalRounds = Math.max(4, Math.min(16, Number(b.totalRounds || 8)));
+      const { options, scopeLabel } = buildForgeOptions(b);
       const vsBot = Boolean(b.vsBot);
       const quickQueue = Boolean(b.quickMatchmaking);
 
@@ -1227,54 +1344,15 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      const bank = await getPvpBankCached();
-      // deno-lint-ignore no-explicit-any
-      let pool: any[] = [...bank.questions];
-      let resolvedDeckTitle: string | null = null;
-
-      if (deckCode && deckCode !== "ALL") {
-        const deckItems = pool.filter((q) => q.deckCode === deckCode);
-        if (deckItems.length > 0) {
-          pool = deckItems;
-          resolvedDeckTitle = deckItems[0].deckTitleVi || deckCode;
-        }
-      } else {
-        if (stageOrder && stageOrder >= 1 && stageOrder <= 7) {
-          const byStage = pool.filter((q) => Number(q.stageOrder) === stageOrder);
-          if (byStage.length >= 4) pool = byStage;
-        } else if (bandFilter !== "ALL") {
-          const byBand = pool.filter((q) => {
-            if (bandFilter === "8.0-9.0+") {
-              return q.bandLevel === "8.0-8.5" || q.bandLevel === "9.0+" || q.bandLevel === "8.0-9.0+";
-            }
-            return q.bandLevel === bandFilter;
-          });
-          if (byBand.length >= 4) pool = byBand;
-        }
-
-        if (["VOCABULARY", "GRAMMAR", "LISTENING", "WRITING"].includes(mode)) {
-          const bySkill = pool.filter((q) => q.skill === mode);
-          if (bySkill.length >= 4) pool = bySkill;
-        }
-
-        if (
-          questionTypeFilter &&
-          questionTypeFilter !== "ALL" &&
-          ["MCQ", "TRUE_FALSE", "FILL_BLANK", "SENTENCE_ORDER", "WORD_UPGRADE"].includes(questionTypeFilter)
-        ) {
-          const byType = pool.filter((q) => q.questionType === questionTypeFilter);
-          if (byType.length >= 4) pool = byType;
-        }
-      }
-
-      // If playing a specific curated Exam Deck, preserve pedagogical progression or shuffle lightly;
-      // for custom mixed battles, shuffle randomly.
-      if (!deckCode || deckCode === "ALL") {
-        pool.sort(() => Math.random() - 0.5);
-      }
-      const targetCount = deckCode && deckCode !== "ALL" ? Math.min(pool.length, Math.max(totalRounds, pool.length)) : Math.min(totalRounds, pool.length);
-      const selected = pool.slice(0, targetCount);
-      if (selected.length === 0) return errResp(400, "Chưa có câu hỏi Kahoot PvP phù hợp");
+      const [cards, bank] = await Promise.all([
+        getForgeCardsCached(),
+        getPvpBankCached(),
+      ]);
+      const selected = forgeQuestions(
+        { cards, grammar: GRAMMAR_BANK, bank: bank.questions },
+        options,
+      );
+      if (selected.length === 0) return errResp(400, "Chưa thể khởi tạo bộ đề Kahoot PvP");
 
       const pin = String(Math.floor(100000 + Math.random() * 900000));
       const initialRounds: RoundState[] = selected.map((_, i) => ({
@@ -1290,15 +1368,19 @@ Deno.serve(async (req: Request) => {
       }));
 
       const bot = vsBot ? getBotProfile(b.botTier) : null;
+      const bandFilter =
+        options.minStage === options.maxStage
+          ? `STAGE_${options.minStage}`
+          : `UP_TO_${options.maxStage}`;
       const { data: created, error: createErr } = await sb
         .from("pvp_matches")
         .insert({
           room_pin: pin,
           status: vsBot ? "IN_PROGRESS" : "WAITING",
-          mode,
+          mode: options.skill,
           band_filter: bandFilter,
-          deck_code: deckCode && deckCode !== "ALL" ? deckCode : null,
-          deck_title: resolvedDeckTitle,
+          deck_code: options.seed,
+          deck_title: `Đề ${options.seed} · ${scopeLabel} · ${options.count} câu`,
           total_rounds: selected.length,
           matchmaking_open: quickQueue && !vsBot,
           player1_id: user.id,

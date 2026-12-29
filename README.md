@@ -1,14 +1,15 @@
 # LexiArena — Học Viện Từ Vựng Học Thuật IELTS (0 → 9.0+) & Đấu Trường 1v1
 
-**LexiArena** là nền tảng học tiếng Anh học thuật và luyện thi IELTS toàn diện từ trình độ nền tảng (`Band 0 – 3.5` / CEFR `A1`) đến tinh thông (`Band 9.0+` / CEFR `C2`), kết hợp phương pháp lặp lại ngắt quãng 3D (**Spaced Repetition — SRS**), chuỗi Paraphrasing nâng Band và **Đấu trường Kahoot 1 vs 1 thời gian thực** bao phủ trọn vẹn 4 kỹ năng (**Từ vựng • Ngữ pháp • Nghe • Viết**) với **21 Bộ Đề Thực Chiến (168 câu hỏi tinh tuyển)** và **5 cơ chế tương tác**.
+**LexiArena** là nền tảng học tiếng Anh học thuật và luyện thi IELTS toàn diện từ trình độ nền tảng (`Band 0 – 3.5` / CEFR `A1`) đến tinh thông (`Band 9.0+` / CEFR `C2`) mang ngôn ngữ thiết kế **Cyber-Tech**, kết hợp phương pháp lặp lại ngắt quãng 3D (**Spaced Repetition — SRS**), chuỗi Paraphrasing nâng Band và **Đấu trường Kahoot 1 vs 1 thời gian thực** với **Kho đề Kahoot vô hạn ∞** sinh tự động từ kiến thức đã học (`10 / 15 / 30 / 50` câu mỗi đề) cùng **3 bản nhạc nền chiến đấu tổng hợp trực tiếp**.
 
 ---
 
 ## Kiến trúc Hệ thống
 
-- **Frontend (`frontend/`) & Design System (`design-system/lexiarena/`)**: **React 19 + TypeScript + Vite 8 + TailwindCSS v4**
-  - Thiết kế theo kiến trúc **3-Layer Design Tokens (`Primitive → Semantic → Component`)** chuẩn W3C DTCG (`MASTER.md`, `tokens.json`, `index.css`), hỗ trợ hiệu ứng vật lý 3D cho thẻ Kahoot, bàn phím tắt tốc độ, tuân thủ độ tương phản WCAG AA và `prefers-reduced-motion`.
-  - Giao diện song ngữ **Việt / Anh (VI/EN)** chuyển đổi tức thì, hỗ trợ **Light / Dark Mode**, tùy chỉnh cỡ chữ và giọng đọc chuẩn **US / UK Accent** kèm luyện phát âm qua Micro.
+- **Frontend (`frontend/`) & Cyber-Tech Design System (`design-system/lexiarena/`)**: **React 19 + TypeScript + Vite 8 + TailwindCSS v4**
+  - Giao diện **Cyber-Tech** hiện đại (mặc định **Dark Navy Tech `#050a18`** kèm chế độ Light Tech-Grid, lưới neon `.tech-grid-bg`, bảng điều khiển kính mờ `.glass-panel`, phông `Space Grotesk` / `Orbitron` cho HUD và `Be Vietnam Pro` cho tiếng Việt).
+  - **Cổng Xác Thực Cyber Auth Portal**: Giao diện 2 cột Neural Terminal tích hợp log khởi tạo trực quan, radar vector, chỉ báo độ mạnh mật khẩu 4 mức, cảnh báo Caps Lock và nút ẩn/hiện mật khẩu.
+  - Giao diện song ngữ **Việt / Anh (VI/EN)** chuyển đổi tức thì, tùy chỉnh cỡ chữ và giọng đọc chuẩn **US / UK Accent** kèm luyện phát âm qua Micro.
   - Kiến trúc **Offline-first + Cloud Sync**: Học viên có thể học Flashcard, Ngữ pháp, chăm sóc Vườn Mochi và đấu thử 1v1 với Đối thủ AI ngay lập tức không cần đăng nhập; hoặc đăng nhập để đồng bộ đa thiết bị và đua Bảng xếp hạng ELO trực tuyến.
 - **Cloud Serverless & Database (`supabase/`)**: **Supabase PostgreSQL (`ap-southeast-1`) + Edge Functions (`lexiarena-api`)**
   - Tối ưu hóa Bộ nhớ đệm tại Edge (**In-Isolate Hot Cache + CDN `stale-while-revalidate`**) và bật **Row Level Security (RLS)** trên toàn bộ bảng dữ liệu.
@@ -32,16 +33,18 @@
 - **Flashcard 3D**: Lật thẻ xem phiên âm IPA, nghĩa song ngữ, câu ví dụ, Collocations và chuỗi Paraphrasing. Hệ thống 4 mốc đánh giá trí nhớ xuất hiện sau khi lật thẻ (**Quên: 10 phút • Hơi khó: 1 ngày • Nhớ tốt: 3 ngày • Rất dễ: 7 ngày**).
 - **Trắc nghiệm (Quiz)**, **Ghép thẻ tốc độ (Match)**, **Nghe – Điền chính tả (Spell)** và **Tạo / Nhập bộ thẻ cá nhân**.
 
-### 3. Đấu Trường Kahoot Đối Kháng 1 vs 1 Toàn Diện 4 Kỹ Năng (Band 0 → 9.0+)
-- **21 Bộ Đề Kahoot Thực Chiến (`168` câu hỏi tinh tuyển)** bám sát từng chặng trên Lộ trình 7 Chặng (`Band 0 – 3.5` A1 đến `Band 9.0+` C2), kết nối trực tiếp từ từng chặng học sang Đấu trường.
+### 3. Lò Rèn Đề Kahoot Vô Hạn ∞ & Nhạc Nền Chiến Đấu 1v1 (Band 0 → 9.0+)
+- **Kho đề Kahoot vô hạn ∞ sinh tự động từ kiến thức đã học**: Trộn thông minh từ những chặng lộ trình và từ vựng học viên đã ôn luyện (hoặc chọn chuyên sâu từng chặng `Chặng 1 → Chặng 7`), hỗ trợ **Mã đề (`LX-XXXXXX`)** có thể chia sẻ cho bạn bè thi cùng một đề.
+- **4 Mức Độ Dài Mỗi Đề**: Tùy chọn thi **`10` câu** (Tốc chiến), **`15` câu** (Tiêu chuẩn), **`30` câu** (Chuyên sâu) hoặc **`50` câu** (Đại chiến).
+- **3 Mẫu Nhạc Nền Chiến Đấu Căng Thẳng (Web Audio Synthesizer)**: **`Cyber Clash` (138 BPM)**, **`Neon Siege` (96 BPM)** và **`Overdrive` (165 BPM)** chạy song song suốt trận đấu, tự động dồn nhịp kịch tính khi đồng hồ còn `≤ 5` giây và tự hạ âm lượng (auto-ducking) khi phát câu nghe IELTS Listening.
 - **Bao phủ 4 Kỹ năng & Tổ hợp**: **Từ vựng (`VOCABULARY`)**, **Ngữ pháp (`GRAMMAR`)**, **Nghe hiểu (`LISTENING`)**, **Viết học thuật (`WRITING`)** và **Tổng hợp (`MIXED`)**.
 - **5 Cơ chế Câu hỏi Tương tác Đa dạng**:
   1. **Trắc nghiệm 4 ô Kahoot (`MCQ`)**: Thẻ hình học 3D `▲ ◆ ● ■` hỗ trợ phím tắt `1–4`.
   2. **Phán đoán Tốc độ Đúng / Sai (`TRUE_FALSE`)**: Bắt lỗi ngữ pháp hoặc mệnh đề học thuật nhanh.
   3. **Sắp xếp Từ thành Câu Hoàn chỉnh (`SENTENCE_ORDER`)**: Chạm hoặc bấm phím số `1–9` / `Backspace` / `Enter` để ghép các cụm từ xáo trộn thành câu chuẩn IELTS.
-  4. **Điền Từ / Cụm Collocation & Nghe Chép Chính tả (`FILL_BLANK`)**: Phát âm thanh Web Speech / Audio với sóng nhạc trực quan kèm giới hạn lượt nghe thực chiến.
+  4. **Điền Từ / Cụm Collocation & Nghe Chép Chính tả (`FILL_BLANK`)**: Phát âm thanh Web Speech / Audio với sóng nhạc trực quan.
   5. **Nâng Cấp & Sửa Lỗi Học Thuật (`WORD_UPGRADE`)**: Sửa hoặc nâng cấp từ/cụm từ trong ngoặc `[...]` lên chuẩn Band 7.0 – 9.0+.
-- **Đa chế độ Thi đấu**: Đấu ngay với **Đối thủ AI 4 cấp độ** (`Band 4.5`, `Band 6.5`, `Band 7.5`, `Band 9.0` — chơi thử ngay không cần đăng nhập hoặc đấu tính điểm ELO), **Phòng đấu Mã PIN 6 số (2 Người chơi)**, **Ghép trận nhanh trực tuyến** và **Tự tạo Đề Đấu Tùy Chỉnh** theo Kỹ năng × Mức Band × Dạng câu hỏi.
+- **Đa chế độ Thi đấu**: Đấu ngay với **Đối thủ AI 4 cấp độ** (`Band 4.5`, `Band 6.5`, `Band 7.5`, `Band 9.0` — chơi thử ngay không cần đăng nhập hoặc đấu tính điểm ELO), **Phòng đấu Mã PIN 6 số (2 Người chơi)** và **Ghép trận nhanh trực tuyến**.
 
 ### 4. Bảng Xếp Hạng Trực Tuyến & Khu Vườn Tri Thức Mochi
 - Vinh danh Top Học viên theo **Hệ số ELO Đối kháng 1v1**, **Chuỗi ngày học liên tiếp (Streak)** và **Tổng điểm Học lực (XP)** (tự động tách biệt tài khoản quản trị khỏi bảng xếp hạng học viên).

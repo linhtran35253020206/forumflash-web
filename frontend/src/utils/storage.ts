@@ -26,7 +26,7 @@ export function createDefaultUserState(): UserState {
     },
     settings: {
       language: 'vi',
-      theme: 'light',
+      theme: 'dark',
       fontSize: 'md',
       accentVoice: 'en-US',
       autoPlayAudio: true,

@@ -18,7 +18,6 @@ import {
 import { useState } from 'react'
 import { GRAMMAR_LESSONS } from '../data/grammarData'
 import { tText } from '../data/i18n'
-import { KAHOOT_EXAM_DECKS_CATALOG } from '../data/pvpDecksData'
 import { BUILTIN_CARDS, BUILTIN_DECKS } from '../data/vocabData'
 import type {
   AuthUser,
@@ -226,8 +225,8 @@ export function RoadmapView({
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
                 {tText(
                   lang,
-                  'Kết hợp Flashcard 3D lặp lại ngắt quãng (SRS), 7 chuyên đề Ngữ pháp ứng dụng và 21 Bộ đề Kahoot đối kháng 1v1 toàn diện 4 kỹ năng (Từ vựng • Ngữ pháp • Nghe • Viết).',
-                  'Combining spaced-repetition 3D flashcards, 7 applied grammar modules, and 21 multi-mechanic 1v1 Kahoot Exam Packs across all 4 skills.',
+                  'Kết hợp Flashcard 3D lặp lại ngắt quãng (SRS), 7 chuyên đề Ngữ pháp ứng dụng và Kho đề Kahoot đối kháng 1v1 vô hạn ∞ toàn diện 4 kỹ năng (Từ vựng • Ngữ pháp • Nghe • Viết).',
+                  'Combining spaced-repetition 3D flashcards, 7 applied grammar modules, and an Infinite 1v1 Kahoot Question Forge ∞ across all 4 skills.',
                 )}
               </p>
             </div>
@@ -249,10 +248,10 @@ export function RoadmapView({
               <button
                 type="button"
                 onClick={() => onOpenPvpBand('ALL')}
-                className="btn-tactile inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-500"
+                className="btn-neon inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold"
               >
                 <Swords className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{tText(lang, 'Kho 21 Đề Kahoot 1v1', '21 Kahoot Exam Packs')}</span>
+                <span>{tText(lang, 'Kho Đề Kahoot Vô Hạn ∞', 'Infinite Kahoot Forge ∞')}</span>
               </button>
             </div>
           </div>
@@ -432,7 +431,7 @@ export function RoadmapView({
                   </div>
                 </div>
 
-                {/* Quick PvP Kahoot Packs Challenge for this Stage */}
+                {/* Quick PvP Infinite Forge Challenge for this Stage */}
                 <button
                   type="button"
                   onClick={() => onOpenPvpBand(stage.bandRange, stage.stageOrder)}
@@ -442,8 +441,8 @@ export function RoadmapView({
                   <span>
                     {tText(
                       lang,
-                      `Thử sức ${KAHOOT_EXAM_DECKS_CATALOG.filter((d) => d.stageOrder === stage.stageOrder).length} Đề Kahoot Chặng ${stage.stageOrder}`,
-                      `Battle Stage ${stage.stageOrder} Kahoot Packs`,
+                      `Đấu Đề Vô Hạn · Chặng ${stage.stageOrder}`,
+                      `Infinite Arena · Stage ${stage.stageOrder}`,
                     )}
                   </span>
                 </button>
@@ -565,7 +564,7 @@ export function RoadmapView({
                   </button>
                 )}
 
-                {/* Dedicated Stage Kahoot Exam Packs Station */}
+                {/* Dedicated Stage Infinite Kahoot Arena Station */}
                 <button
                   type="button"
                   onClick={() => onOpenPvpBand(stage.bandRange, stage.stageOrder)}
@@ -575,17 +574,17 @@ export function RoadmapView({
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300">
                         <Swords className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>{tText(lang, 'Đề Kahoot 1v1', 'Kahoot Packs')}</span>
+                        <span>{tText(lang, 'Đấu trường Kahoot', 'Kahoot Arena')}</span>
                       </span>
-                      <span className="rounded-md bg-indigo-600 px-1.5 py-0.5 font-mono-ipa text-[10px] font-black text-white">
-                        24 Qs
+                      <span className="font-hud rounded-md bg-indigo-600 px-1.5 py-0.5 text-[11px] font-black text-white">
+                        ∞
                       </span>
                     </div>
                     <div className="mt-1.5 text-sm font-extrabold leading-snug text-slate-900 group-hover:text-indigo-700 dark:text-white dark:group-hover:text-indigo-300">
                       {tText(
                         lang,
-                        `3 Bộ Đề Thực Chiến Band ${stage.bandRange}`,
-                        `3 Exam Packs • Band ${stage.bandRange}`,
+                        `Đấu Đề Vô Hạn · Chặng ${stage.stageOrder}`,
+                        `Infinite Duel · Stage ${stage.stageOrder}`,
                       )}
                     </div>
                   </div>
@@ -593,8 +592,8 @@ export function RoadmapView({
                   <div className="mt-3 pt-2 text-[11px] font-semibold text-indigo-700/85 dark:text-indigo-300/85">
                     {tText(
                       lang,
-                      'Từ vựng • Ngữ pháp • Nghe • Ghép câu',
-                      'Vocab • Grammar • Listen • Sentence Order',
+                      '10 / 15 / 30 / 50 câu • 4 Kỹ năng',
+                      '10 / 15 / 30 / 50 Qs • All 4 Skills',
                     )}
                   </div>
                 </button>

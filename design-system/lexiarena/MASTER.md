@@ -54,3 +54,12 @@
 3. **No Structural Emoji Icons (Priority #4)**: Use crisp Lucide vector icons across navigation, badges, skill tags (`BookOpen`, `GraduationCap`, `Headphones`, `PenTool`, `Swords`, `Puzzle`), and system controls.
 4. **Motion Discipline (Priority #7)**: `100–160ms` tactile press states, `cubic-bezier(0.34, 1.56, 0.64, 1)` spring pop for combo badges & placed word chips, and full `@media (prefers-reduced-motion: reduce)` support.
 5. **Navigation Clarity (Priority #9)**: Desktop grouped sidebar (`Học tập`, `Thi đấu`, `Cá nhân`) + strictly 5-item mobile bottom bar with safe-area bottom clearance.
+
+---
+
+## 4. v4.0 Cyber Tech Palette & HUD Layer (Tailwind v4 `@theme`)
+- **Default Theme**: Dark Cyber Navy (`#050a18` canvas, `#0b1328` card, `#111b36` subtle, `rgba(11,19,40,0.72)` glass panels, `rgba(34,211,238,0.14)` cyan borders); Light Tech-Grid fallback (`#eef3fb` canvas, `rgba(14,116,144,0.16)` borders).
+- **Emerald → Neon Teal Ramp**: `50 #effefb`, `100 #c8fff4`, `200 #91ffe9`, `300 #52f7dc`, `400 #1de9c6`, `500 #05cfae`, `600 #00a68f`, `700 #038474`, `800 #08695e`, `900 #0c574e`, `950 #003532`.
+- **Slate → Navy Tech Ramp**: `50 #f3f6fc`, `100 #e6ecf7`, `200 #cbd6ea`, `300 #a3b4d3`, `400 #7286ad`, `500 #51648c`, `600 #3d4d72`, `700 #2c3a5c`, `800 #1a2442`, `900 #0f1730`, `950 #070c1d`.
+- **Cyber HUD Typography**: `--font-display: 'Space Grotesk', 'Be Vietnam Pro', system-ui, sans-serif` and `--font-hud: 'Orbitron', 'Space Grotesk', sans-serif` (restricted strictly to Latin wordmarks, timers, seeds, and numeric counters; Vietnamese copy uses `Be Vietnam Pro`).
+- **HUD Utilities**: `.tech-grid-bg`, `.glass-panel`, `.neon-text`, `.neon-ring`, `.btn-neon`, `.cyber-input`, `.hud-corners`, `.scanline-overlay`.

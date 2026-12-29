@@ -29,3 +29,12 @@
   - [x] Full 4-skill, 7-band, 5-mechanic Kahoot Question & Deck Manager in `AdminView.tsx`.
 - [x] **Task 6 — Verification, Build & Production Deployment**:
   - [x] Zero-leak / zero-trademark audit, `npm.cmd run build` (`frontend`), `mvn.cmd -q compile` (`backend`), push to GitHub `main`, verify Vercel `READY` deployment and live API endpoints on `https://lexiarena.vercel.app`.
+
+## v4.0 Cyber-Tech Overhaul — Cyber Auth Portal, 3 Battle Soundtracks & Infinite Seeded PvP Forge (10 / 15 / 30 / 50)
+- [x] **Task 1 — Cyber-Tech Theme Foundation**: Added Tailwind v4 `@theme` Neon Teal & Deep Navy Tech ramps, `Space Grotesk` & `Orbitron` HUD fonts, `.tech-grid-bg`, `.glass-panel`, `.hud-corners`, `.btn-neon`, `.cyber-input`, and Dark Mode default for new learners.
+- [x] **Task 2 — Cyber Auth Portal (`AuthModal.tsx`)**: Split Neural Terminal showcase (typed boot sequence, rotating radar SVG) + sliding neon tabs, password visibility toggle, Caps Lock detector, and 4-segment password strength meter.
+- [x] **Task 3 — Procedural Seeded Question Forge (`questionForge.ts`, `grammarBank.ts`)**: Deterministic PRNG (`cyrb53` + `mulberry32`) synthesizing unlimited unique Kahoot sets across 4 skills & 5 mechanics weighted toward the learner's studied stages & reviewed words (`FORGE_TESTS_PASSED` across 7,350 items & 2,000 seeds).
+- [x] **Task 4 — Cloud Edge Function v4.0 (`lexiarena-api`)**: Added `POST /api/pvp/forge` and upgraded `POST /api/pvp/create` for `10 / 15 / 30 / 50` round counts, `learnedScope` weighting, and shareable seed codes; deployed active version 3 to Supabase.
+- [x] **Task 5 — Infinite Forge Arena UI & 3 Web Audio Battle Tracks (`battleMusic.ts`, `PvpArenaView.tsx`)**: Synthesized `Cyber Clash` (138 BPM), `Neon Siege` (96 BPM), and `Overdrive` (165 BPM) running continuously during live duels with final-5s intensity surge & Listening TTS auto-ducking; removed all fixed deck/question count disclosures.
+- [x] **Task 6 — Java Parity & Documentation**: Updated `PvpController.java` (`10 / 15 / 30 / 50` clamping & pool cycling), `README.md`, and `PROGRESS.md`.
+- [x] **Task 7 — Build, Security/Count Audit & Production Deployment**: Verified `npm.cmd run build`, `mvn.cmd -q compile`, zero-secret & zero-count-disclosure scan, GitHub push, and Vercel `READY` production deployment.

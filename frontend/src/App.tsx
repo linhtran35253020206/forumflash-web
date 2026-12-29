@@ -14,7 +14,7 @@ import {
   Trophy,
   Zap,
 } from 'lucide-react'
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AuthModal } from './components/AuthModal'
 import { AvatarBadge, LexiArenaLogo } from './components/BrandIcons'
 import { MochiCompanionWidget } from './components/MochiMascot'
@@ -46,13 +46,16 @@ const AdminView = lazy(() =>
 )
 
 import { PLANT_SPECIES } from './data/gamificationData'
+import { GRAMMAR_LESSONS } from './data/grammarData'
 import { tText, translations } from './data/i18n'
+import { BUILTIN_CARDS } from './data/vocabData'
 import type {
   AppTab,
   AuthUser,
   CardProgress,
   CefrLevel,
   GrammarLesson,
+  LearnedScope,
   MemoryRating,
   PlantSpecies,
   RoadmapStageDto,
@@ -300,6 +303,72 @@ export function App() {
 
   const todayKey = getDateKey()
   const studiedToday = state.stats.dailyCardsByDate[todayKey] ?? 0
+
+  const learnedScope = useMemo<LearnedScope>(() => {
+    const levelToStage: Record<CefrLevel, number> = {
+      A1: 1,
+      A2: 2,
+      B1: 3,
+      B2: 4,
+      C1: 5,
+      C2: 7,
+    }
+    let maxStage = levelToStage[state.profile.currentLevel] ?? 1
+
+    for (const lesson of GRAMMAR_LESSONS) {
+      if (state.completedGrammar[lesson.id]) {
+        maxStage = Math.max(maxStage, lesson.stageOrder || 1)
+      }
+    }
+
+    const baseCards = serverCards.length > 0 ? serverCards : BUILTIN_CARDS
+    const allCards = [...baseCards, ...state.customCards]
+    const cardById: Record<string, VocabCard | undefined> = {}
+    for (const c of allCards) {
+      cardById[c.id] = c
+    }
+
+    const reviewedEntries: { word: string; ts: number }[] = []
+    for (const [cardId, prog] of Object.entries(state.cardProgress)) {
+      if (!prog || prog.status === 'new') continue
+      const card = cardById[cardId]
+      if (!card) continue
+      let cStage = levelToStage[card.level] ?? 1
+      if (card.level === 'C1' && card.bandTag) {
+        const m = card.bandTag.match(/\d+(?:\.\d+)?/)
+        if (m && parseFloat(m[0]) >= 8) cStage = 6
+      }
+      maxStage = Math.max(maxStage, cStage)
+      if (card.word?.trim()) {
+        reviewedEntries.push({
+          word: card.word.trim(),
+          ts: Number(prog.lastReviewedAt || 0),
+        })
+      }
+    }
+
+    reviewedEntries.sort((a, b) => b.ts - a.ts)
+    const seen = new Set<string>()
+    const focusWords: string[] = []
+    for (const item of reviewedEntries) {
+      const low = item.word.toLowerCase()
+      if (seen.has(low)) continue
+      seen.add(low)
+      focusWords.push(item.word)
+      if (focusWords.length >= 300) break
+    }
+
+    return {
+      maxStage: Math.max(1, Math.min(7, maxStage)),
+      focusWords,
+    }
+  }, [
+    state.profile.currentLevel,
+    state.completedGrammar,
+    state.cardProgress,
+    state.customCards,
+    serverCards,
+  ])
 
   // Handlers
   const handleRateCard = (cardId: string, rating: MemoryRating) => {
@@ -610,7 +679,7 @@ export function App() {
     {
       groupLabel: t.navGroups.compete,
       items: [
-        { id: 'pvp', label: t.nav.pvp, icon: Swords, badge: '21 ĐỀ' },
+        { id: 'pvp', label: t.nav.pvp, icon: Swords, badge: '∞' },
         { id: 'leaderboard', label: t.nav.leaderboard, icon: Trophy },
       ],
     },
@@ -634,10 +703,10 @@ export function App() {
   ]
 
   return (
-    <div className="min-h-screen bg-[var(--surface-canvas)] text-slate-900 transition-colors dark:text-slate-100">
+    <div className="tech-grid-bg min-h-screen text-slate-900 transition-colors dark:text-slate-100">
       <div className="mx-auto flex max-w-7xl">
         {/* Desktop Sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col justify-between overflow-y-auto border-r border-slate-200/80 bg-white/95 p-5 backdrop-blur-md dark:border-slate-800/90 dark:bg-slate-900/95 lg:flex">
+        <aside className="glass-panel sticky top-0 hidden h-screen w-72 shrink-0 flex-col justify-between overflow-y-auto border-r p-5 lg:flex">
           <div className="space-y-6">
             {/* Brand Logo */}
             <div
@@ -647,10 +716,10 @@ export function App() {
               <LexiArenaLogo size={42} />
               <div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  <span className="neon-text font-hud text-lg font-extrabold tracking-tight">
                     LexiArena
                   </span>
-                  <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                  <span className="font-hud rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
                     IELTS 9.0+
                   </span>
                 </div>
@@ -720,7 +789,7 @@ export function App() {
         {/* Main Content Column */}
         <div className="flex min-h-screen min-w-0 flex-1 flex-col pb-24 lg:pb-10">
           {/* Top Header Bar */}
-          <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 px-4 py-3 backdrop-blur-md dark:border-slate-800/90 dark:bg-slate-900/85 sm:px-7">
+          <header className="glass-panel sticky top-0 z-30 border-b px-4 py-3 sm:px-7">
             <div className="flex items-center justify-between gap-3">
               {/* Mobile Logo */}
               <div
@@ -728,7 +797,7 @@ export function App() {
                 className="flex cursor-pointer items-center gap-2 lg:hidden"
               >
                 <LexiArenaLogo size={34} />
-                <span className="text-base font-extrabold text-slate-900 dark:text-white">
+                <span className="neon-text font-hud text-base font-extrabold">
                   LexiArena
                 </span>
               </div>
@@ -904,6 +973,7 @@ export function App() {
                   accentVoice={state.settings.accentVoice}
                   authUser={authUser}
                   guestName={state.profile.name}
+                  learnedScope={learnedScope}
                   initialBandFilter={pendingPvpBand}
                   initialStageOrder={pendingPvpStage}
                   onClearInitialFilter={() => {
@@ -967,7 +1037,7 @@ export function App() {
       {/* Mobile Bottom Navigation — Strictly 5 Core Tabs with Safe Touch Targets */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="safe-bottom-nav fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-slate-200/90 bg-white/95 px-1.5 pt-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden"
+        className="glass-panel safe-bottom-nav fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t px-1.5 pt-1.5 lg:hidden"
       >
         {mobileBottomItems.map((item) => {
           const Icon = item.icon

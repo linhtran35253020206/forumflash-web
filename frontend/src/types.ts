@@ -236,6 +236,13 @@ export interface UserState {
 
 export type PvpSkill = 'VOCABULARY' | 'GRAMMAR' | 'LISTENING' | 'WRITING'
 export type PvpMode = 'MIXED' | PvpSkill
+export type PvpRoundCount = 10 | 15 | 30 | 50
+
+export interface LearnedScope {
+  maxStage: number
+  focusWords: string[]
+}
+
 export type PvpQuestionType =
   | 'MCQ'
   | 'TRUE_FALSE'

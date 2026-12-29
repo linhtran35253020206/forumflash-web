@@ -44,7 +44,11 @@ public class PvpController {
             String mode, // MIXED | VOCABULARY | GRAMMAR | LISTENING | WRITING
             String bandFilter, // ALL | 0-3.5 | 3.5-4.5 | 4.5-5.5 | 6.0-6.5 | 7.0-7.5 | 8.0-8.5 | 9.0+
             String deckCode,
+            String seed,
             Integer stageOrder,
+            Integer scopeStage,
+            Integer maxStage,
+            List<String> focusWords,
             String questionTypeFilter,
             Integer totalRounds,
             Boolean vsBot,
@@ -124,6 +128,39 @@ public class PvpController {
         return questionRepository.findAll();
     }
 
+    private int clampRoundsToAllowed(Integer raw) {
+        if (raw == null) return 10;
+        int[] allowed = {10, 15, 30, 50};
+        int best = 10;
+        int bestDiff = Integer.MAX_VALUE;
+        for (int candidate : allowed) {
+            int diff = Math.abs(candidate - raw);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
+    @PostMapping("/forge")
+    public Map<String, Object> forgePracticeSet(@RequestBody CreateMatchRequest req) {
+        String mode = req.mode() != null ? req.mode().toUpperCase() : "MIXED";
+        int rounds = clampRoundsToAllowed(req.totalRounds());
+        String seed = (req.seed() != null && !req.seed().isBlank())
+                ? req.seed().trim().toUpperCase()
+                : "LX-" + (100000 + random.nextInt(900000));
+        Integer targetStage = req.scopeStage() != null ? req.scopeStage() : req.stageOrder();
+        List<PvpQuestionEntity> questions = selectQuestions(
+                mode, req.bandFilter(), null, targetStage, req.maxStage(), req.questionTypeFilter(), rounds);
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("seed", seed);
+        res.put("scopeLabel", targetStage != null ? ("Chặng " + targetStage) : ("Chặng 1–" + (req.maxStage() != null ? req.maxStage() : 7)));
+        res.put("totalRounds", questions.size());
+        res.put("questions", questions);
+        return res;
+    }
+
     @PostMapping("/create")
     @Transactional
     public Map<String, Object> createOrQueueMatch(
@@ -134,8 +171,10 @@ public class PvpController {
 
         String mode = req.mode() != null ? req.mode().toUpperCase() : "MIXED";
         String bandFilter = req.bandFilter() != null ? req.bandFilter() : "ALL";
-        String deckCode = req.deckCode() != null && !req.deckCode().isBlank() ? req.deckCode().trim() : null;
-        int rounds = req.totalRounds() != null ? Math.max(4, Math.min(16, req.totalRounds())) : 8;
+        String seed = req.seed() != null && !req.seed().isBlank()
+                ? req.seed().trim().toUpperCase()
+                : "LX-" + (100000 + random.nextInt(900000));
+        int rounds = clampRoundsToAllowed(req.totalRounds());
         boolean vsBot = Boolean.TRUE.equals(req.vsBot());
         boolean quickQueue = Boolean.TRUE.equals(req.quickMatchmaking());
 
@@ -156,20 +195,23 @@ public class PvpController {
             }
         }
 
+        Integer targetStage = req.scopeStage() != null ? req.scopeStage() : req.stageOrder();
         List<PvpQuestionEntity> selectedQuestions = selectQuestions(
-                mode, bandFilter, deckCode, req.stageOrder(), req.questionTypeFilter(), rounds);
+                mode, bandFilter, null, targetStage, req.maxStage(), req.questionTypeFilter(), rounds);
         if (selectedQuestions.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chưa có câu hỏi phù hợp trong ngân hàng Kahoot PvP");
         }
+
+        String scopeLabel = targetStage != null
+                ? ("Chặng " + targetStage)
+                : ("Chặng 1–" + (req.maxStage() != null ? Math.max(1, Math.min(7, req.maxStage())) : 7));
 
         PvpMatchEntity match = new PvpMatchEntity();
         match.setRoomPin(generateUniquePin());
         match.setMode(mode);
         match.setBandFilter(bandFilter);
-        if (deckCode != null && !"ALL".equalsIgnoreCase(deckCode)) {
-            match.setDeckCode(deckCode);
-            match.setDeckTitle(selectedQuestions.get(0).getDeckTitleVi());
-        }
+        match.setDeckCode(seed);
+        match.setDeckTitle("Đề " + seed + " · " + scopeLabel + " · " + selectedQuestions.size() + " câu");
         match.setTotalRounds(selectedQuestions.size());
         match.setMatchmakingOpen(quickQueue && !vsBot);
         match.setPlayer1Id(user.getId());
@@ -564,20 +606,21 @@ public class PvpController {
             String bandFilter,
             String deckCode,
             Integer stageOrder,
+            Integer maxStage,
             String questionTypeFilter,
             int count
     ) {
-        if (deckCode != null && !deckCode.isBlank() && !"ALL".equalsIgnoreCase(deckCode)) {
-            List<PvpQuestionEntity> deckItems = questionRepository.findByDeckCodeIgnoreCaseOrderByIdAsc(deckCode);
-            if (!deckItems.isEmpty()) {
-                return deckItems.subList(0, Math.min(Math.max(count, deckItems.size()), deckItems.size()));
-            }
-        }
+        List<PvpQuestionEntity> all = new ArrayList<>(questionRepository.findAll());
+        if (all.isEmpty()) return List.of();
 
-        List<PvpQuestionEntity> pool = new ArrayList<>(questionRepository.findAll());
+        List<PvpQuestionEntity> pool = new ArrayList<>(all);
         if (stageOrder != null && stageOrder >= 1 && stageOrder <= 7) {
             List<PvpQuestionEntity> byStage = pool.stream().filter(q -> q.getStageOrder() == stageOrder).toList();
-            if (byStage.size() >= 4) pool = new ArrayList<>(byStage);
+            if (!byStage.isEmpty()) pool = new ArrayList<>(byStage);
+        } else if (maxStage != null && maxStage >= 1 && maxStage <= 7) {
+            int clampedMax = Math.max(1, Math.min(7, maxStage));
+            List<PvpQuestionEntity> byMax = pool.stream().filter(q -> q.getStageOrder() <= clampedMax).toList();
+            if (!byMax.isEmpty()) pool = new ArrayList<>(byMax);
         } else if (bandFilter != null && !"ALL".equalsIgnoreCase(bandFilter)) {
             List<PvpQuestionEntity> byBand = pool.stream().filter(q -> {
                 if ("8.0-9.0+".equalsIgnoreCase(bandFilter)) {
@@ -587,25 +630,33 @@ public class PvpController {
                 }
                 return bandFilter.equalsIgnoreCase(q.getBandLevel());
             }).toList();
-            if (byBand.size() >= 4) pool = new ArrayList<>(byBand);
+            if (!byBand.isEmpty()) pool = new ArrayList<>(byBand);
         }
 
         if (List.of("VOCABULARY", "GRAMMAR", "LISTENING", "WRITING").contains(mode.toUpperCase())) {
             List<PvpQuestionEntity> bySkill = pool.stream()
                     .filter(q -> mode.equalsIgnoreCase(q.getSkill()))
                     .toList();
-            if (bySkill.size() >= 4) pool = new ArrayList<>(bySkill);
+            if (!bySkill.isEmpty()) pool = new ArrayList<>(bySkill);
         }
 
         if (questionTypeFilter != null && !"ALL".equalsIgnoreCase(questionTypeFilter)) {
             List<PvpQuestionEntity> byType = pool.stream()
                     .filter(q -> questionTypeFilter.equalsIgnoreCase(q.getQuestionType()))
                     .toList();
-            if (byType.size() >= 4) pool = new ArrayList<>(byType);
+            if (!byType.isEmpty()) pool = new ArrayList<>(byType);
         }
 
-        Collections.shuffle(pool, random);
-        return pool.subList(0, Math.min(count, pool.size()));
+        List<PvpQuestionEntity> result = new ArrayList<>(count);
+        while (result.size() < count) {
+            List<PvpQuestionEntity> batch = new ArrayList<>(pool);
+            Collections.shuffle(batch, random);
+            for (PvpQuestionEntity item : batch) {
+                if (result.size() >= count) break;
+                result.add(item);
+            }
+        }
+        return result;
     }
 
     private String generateUniquePin() {

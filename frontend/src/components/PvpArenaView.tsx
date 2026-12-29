@@ -5,7 +5,11 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
+  Cpu,
+  Dices,
   Eraser,
   Flame,
   GraduationCap,
@@ -14,6 +18,7 @@ import {
   KeyRound,
   Layers,
   Lightbulb,
+  Music,
   PenTool,
   Play,
   Puzzle,
@@ -35,29 +40,37 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { tText } from '../data/i18n'
-import { FALLBACK_KAHOOT_QUESTIONS, KAHOOT_EXAM_DECKS_CATALOG } from '../data/pvpDecksData'
+import { FALLBACK_KAHOOT_QUESTIONS } from '../data/pvpDecksData'
 import type {
   AuthUser,
   Language,
-  PvpExamDeckSummary,
+  LearnedScope,
   PvpMatchView,
   PvpMode,
   PvpQuestionType,
   PvpQuestionView,
+  PvpRoundCount,
   PvpRoundState,
   PvpSkill,
 } from '../types'
 import {
-  type AdminPvpQuestionRaw,
   apiCreatePvpMatch,
-  apiGetPvpExamDecks,
+  apiForgePvpQuestions,
   apiGetPvpHistory,
   apiGetPvpMatch,
-  apiGetPvpPracticeQuestions,
   apiJoinPvpByPin,
   apiStartPvpBot,
   apiSubmitPvpAnswer,
 } from '../utils/api'
+import {
+  BATTLE_TRACKS,
+  type BattleTrackId,
+  type BattleTrackPref,
+  battleMusic,
+  loadMusicPrefs,
+  pickBattleTrack,
+  saveMusicPrefs,
+} from '../utils/battleMusic'
 import { speakText } from '../utils/speech'
 import { AvatarBadge } from './BrandIcons'
 
@@ -66,6 +79,7 @@ interface PvpArenaViewProps {
   accentVoice: 'en-US' | 'en-GB'
   authUser: AuthUser | null
   guestName?: string
+  learnedScope?: LearnedScope
   initialBandFilter?: string | null
   initialStageOrder?: number | null
   onClearInitialFilter?: () => void
@@ -74,6 +88,28 @@ interface PvpArenaViewProps {
 }
 
 type BotTier = 'BAND_45' | 'BAND_65' | 'BAND_75' | 'BAND_90'
+type ForgeScopeChoice = 'LEARNED' | 1 | 2 | 3 | 4 | 5 | 6 | 7
+
+const SEED_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+function generateRandomSeed(): string {
+  let code = ''
+  for (let i = 0; i < 6; i++) {
+    code += SEED_CHARS[Math.floor(Math.random() * SEED_CHARS.length)]
+  }
+  return `LX-${code}`
+}
+
+function sanitizeSeedInput(raw: string): string {
+  return raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '')
+    .slice(0, 16)
+}
+
+function isValidSeedCode(s: string): boolean {
+  return /^[A-Z0-9-]{4,16}$/.test(s)
+}
 
 const KAHOOT_TILES = [
   {
@@ -396,6 +432,11 @@ function playArenaSfx(kind: 'correct' | 'wrong' | 'click', enabled: boolean) {
 
 function playListeningAudio(script: string, accent: 'en-US' | 'en-GB', rate = 0.94) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
+  battleMusic.duck(true)
+  const safetyTimer = window.setTimeout(
+    () => battleMusic.duck(false),
+    Math.min(12000, Math.max(2500, script.length * 75)),
+  )
   try {
     window.speechSynthesis.cancel()
     const u = new SpeechSynthesisUtterance(script)
@@ -406,6 +447,12 @@ function playListeningAudio(script: string, accent: 'en-US' | 'en-GB', rate = 0.
       voices.find((v) => v.lang.toLowerCase() === accent.toLowerCase()) ??
       voices.find((v) => v.lang.toLowerCase().startsWith('en'))
     if (exact) u.voice = exact
+    const restore = () => {
+      window.clearTimeout(safetyTimer)
+      battleMusic.duck(false)
+    }
+    u.onend = restore
+    u.onerror = restore
     window.speechSynthesis.speak(u)
   } catch {
     speakText(script, accent)
@@ -456,34 +503,51 @@ export function PvpArenaView({
   accentVoice,
   authUser,
   guestName,
+  learnedScope,
   initialBandFilter,
   initialStageOrder,
   onClearInitialFilter,
   onRequireAuth,
   onRefreshUser,
 }: PvpArenaViewProps) {
-  // Hub Mode: 'DECK_PACKS' (21 Structured Kahoot Exam Sets 0->9+) vs 'CUSTOM_MIX' (Custom Skill/Mechanic Builder)
-  const [hubTab, setHubTab] = useState<'DECK_PACKS' | 'CUSTOM_MIX'>('DECK_PACKS')
-  const [examDecks, setExamDecks] = useState<PvpExamDeckSummary[]>(KAHOOT_EXAM_DECKS_CATALOG)
-  const [selectedStageTab, setSelectedStageTab] = useState<number | 'ALL'>(() => {
-    if (initialStageOrder && initialStageOrder >= 1 && initialStageOrder <= 7) return initialStageOrder
-    return bandToStageOrder(initialBandFilter) ?? 'ALL'
-  })
-  const [deckSkillFilter, setDeckSkillFilter] = useState<'ALL' | PvpSkill>('ALL')
+  const learnedMaxStage = Math.max(1, Math.min(7, learnedScope?.maxStage ?? 1))
+  const learnedFocusWords = learnedScope?.focusWords ?? []
 
-  // Custom Battle Config
+  // Infinite Forge Configuration
+  const [scopeChoice, setScopeChoice] = useState<ForgeScopeChoice>(() => {
+    if (initialStageOrder && initialStageOrder >= 1 && initialStageOrder <= 7) {
+      return initialStageOrder as ForgeScopeChoice
+    }
+    const fromBand = bandToStageOrder(initialBandFilter)
+    if (fromBand && fromBand >= 1 && fromBand <= 7) {
+      return fromBand as ForgeScopeChoice
+    }
+    return 'LEARNED'
+  })
   const [skillMode, setSkillMode] = useState<PvpMode>('MIXED')
-  const [bandFilter, setBandFilter] = useState<string>(initialBandFilter || 'ALL')
+  const [roundCount, setRoundCount] = useState<PvpRoundCount>(10)
   const [mechanicFilter, setMechanicFilter] = useState<'ALL' | PvpQuestionType>('ALL')
-  const [totalRounds, setTotalRounds] = useState<number>(8)
+  const [showAdvancedMechanic, setShowAdvancedMechanic] = useState<boolean>(false)
+  const [seedCode, setSeedCode] = useState<string>(() => generateRandomSeed())
+  const [copiedSeed, setCopiedSeed] = useState<boolean>(false)
   const [botTier, setBotTier] = useState<BotTier>('BAND_75')
   const [sfxEnabled, setSfxEnabled] = useState<boolean>(true)
+
+  // Battle Music Engine State
+  const [musicTrackPref, setMusicTrackPref] = useState<BattleTrackPref>(() => loadMusicPrefs().track)
+  const [activeTrack, setActiveTrack] = useState<BattleTrackId>(() =>
+    pickBattleTrack(loadMusicPrefs().track),
+  )
+  const [musicVolume, setMusicVolume] = useState<number>(() => loadMusicPrefs().volume)
+  const [musicMuted, setMusicMuted] = useState<boolean>(() => loadMusicPrefs().muted)
+  const [musicSuspended, setMusicSuspended] = useState<boolean>(false)
+  const [hubPreviewTrack, setHubPreviewTrack] = useState<BattleTrackId | null>(null)
 
   // PIN Lobby & Active Match State
   const [pinInput, setPinInput] = useState('')
   const [copiedPin, setCopiedPin] = useState(false)
   const [activeMatch, setActiveMatch] = useState<PvpMatchView | null>(null)
-  const [lastPlayedDeckCode, setLastPlayedDeckCode] = useState<string | null>(null)
+  const [lastPlayedSeed, setLastPlayedSeed] = useState<string | null>(null)
   const [currentRoundIdx, setCurrentRoundIdx] = useState(0)
   const [fillInput, setFillInput] = useState('')
   const [pickedChipIndices, setPickedChipIndices] = useState<number[]>([])
@@ -496,36 +560,49 @@ export function PvpArenaView({
   const roundStartRef = useRef<number>(Date.now())
   const celebratedMatchRef = useRef<number | null>(null)
   const pollInFlightRef = useRef<boolean>(false)
+  const musicTrackPrefRef = useRef<BattleTrackPref>(musicTrackPref)
 
-  // Sync deep-link from RoadmapView ("Đấu Kahoot Chặng này")
+  useEffect(() => {
+    musicTrackPrefRef.current = musicTrackPref
+    saveMusicPrefs({ track: musicTrackPref, volume: musicVolume, muted: musicMuted })
+    battleMusic.setVolume(musicVolume)
+    battleMusic.setMuted(musicMuted)
+  }, [musicTrackPref, musicVolume, musicMuted])
+
+  // Start / Stop Synthesized Battle Music strictly when IN_PROGRESS
+  useEffect(() => {
+    if (activeMatch && activeMatch.status === 'IN_PROGRESS') {
+      setHubPreviewTrack(null)
+      const chosen = pickBattleTrack(musicTrackPrefRef.current)
+      setActiveTrack(chosen)
+      const running = battleMusic.start(chosen)
+      setMusicSuspended(!running)
+    } else if (!hubPreviewTrack) {
+      battleMusic.stop()
+      setMusicSuspended(false)
+    }
+  }, [activeMatch?.id, activeMatch?.status])
+
+  // Ensure music always stops on component unmount
+  useEffect(() => {
+    return () => {
+      battleMusic.stop()
+    }
+  }, [])
+
+  // Sync deep-link from RoadmapView ("Đấu Đề Vô Hạn · Chặng N")
   useEffect(() => {
     if (initialStageOrder && initialStageOrder >= 1 && initialStageOrder <= 7) {
-      setHubTab('DECK_PACKS')
-      setSelectedStageTab(initialStageOrder)
+      setScopeChoice(initialStageOrder as ForgeScopeChoice)
       onClearInitialFilter?.()
     } else if (initialBandFilter) {
       const st = bandToStageOrder(initialBandFilter)
-      if (st) {
-        setHubTab('DECK_PACKS')
-        setSelectedStageTab(st)
+      if (st && st >= 1 && st <= 7) {
+        setScopeChoice(st as ForgeScopeChoice)
       }
-      setBandFilter(initialBandFilter)
       onClearInitialFilter?.()
     }
   }, [initialBandFilter, initialStageOrder, onClearInitialFilter])
-
-  // Load Live 21+ Exam Decks Catalog from Cloud API (falls back instantly to built-in 21 catalog)
-  useEffect(() => {
-    apiGetPvpExamDecks()
-      .then((list) => {
-        if (Array.isArray(list) && list.length > 0) {
-          setExamDecks(list)
-        }
-      })
-      .catch(() => {
-        // Built-in 21-deck catalog already hydrated
-      })
-  }, [])
 
   const loadHistory = useCallback(async () => {
     if (!authUser) return
@@ -830,79 +907,112 @@ export function PvpArenaView({
     }
   }, [activeMatch, isP1])
 
+  // Escalate Battle Music intensity during final 5 seconds of a live round
+  useEffect(() => {
+    if (!activeMatch || activeMatch.status !== 'IN_PROGRESS') {
+      battleMusic.setIntensity(0)
+      return
+    }
+    battleMusic.setIntensity(myAnswer === null && timeLeft <= 5 ? 1 : 0)
+  }, [activeMatch?.status, myAnswer, timeLeft])
+
   // =========================================================================
-  // START / JOIN ACTIONS (SUPPORTS SPECIFIC KAHOOT DECK OR CUSTOM MIX)
+  // START / JOIN INFINITE FORGE ACTIONS (10 / 15 / 30 / 50 ROUNDS)
   // =========================================================================
-  const startGuestAiMatch = async (opts: {
-    deck?: PvpExamDeckSummary | null
-    customMode?: PvpMode
-    customBand?: string
-    customMechanic?: 'ALL' | PvpQuestionType
-    rounds?: number
-  }) => {
+  const buildOfflineFallbackQuestions = (targetCount: number, targetSeed: string): PvpQuestionView[] => {
+    let base = [...FALLBACK_KAHOOT_QUESTIONS]
+    if (scopeChoice !== 'LEARNED') {
+      const byStage = base.filter((q) => q.stageOrder === scopeChoice)
+      if (byStage.length > 0) base = byStage
+    } else {
+      const byMax = base.filter((q) => (q.stageOrder ?? 1) <= learnedMaxStage)
+      if (byMax.length > 0) base = byMax
+    }
+    if (skillMode !== 'MIXED') {
+      const bySkill = base.filter((q) => q.skill === skillMode)
+      if (bySkill.length > 0) base = bySkill
+    }
+    if (mechanicFilter !== 'ALL') {
+      const byMech = base.filter((q) => q.questionType === mechanicFilter)
+      if (byMech.length > 0) base = byMech
+    }
+
+    const picked: PvpQuestionView[] = []
+    while (picked.length < targetCount && base.length > 0) {
+      const batch = [...base].sort(() => Math.random() - 0.5)
+      for (const q of batch) {
+        if (picked.length >= targetCount) break
+        const idx = picked.length
+        picked.push({
+          index: idx,
+          id: (q.id ?? idx + 1) + idx * 1000,
+          stageOrder: q.stageOrder ?? 1,
+          deckCode: targetSeed,
+          deckTitleVi: `Đề ${targetSeed}`,
+          deckTitleEn: `Deck ${targetSeed}`,
+          skill: q.skill,
+          questionType: q.questionType,
+          bandLevel: q.bandLevel,
+          promptVi: q.promptVi,
+          questionText: q.questionText,
+          audioScript: q.audioScript ?? null,
+          optionsJson: q.optionsJson ?? null,
+          hintVi: q.hintVi ?? null,
+          timeLimitSec: q.timeLimitSec || 22,
+          basePoints: q.basePoints || 1000,
+          correctOptionIndex: q.correctOptionIndex,
+          acceptedAnswers: q.acceptedAnswers ?? null,
+          explanationVi: q.explanationVi,
+        })
+      }
+    }
+    return picked
+  }
+
+  const startGuestAiMatch = async (overrideSeed?: string) => {
     setStartingMatch(true)
     setErrorMsg(null)
+    const activeSeed =
+      overrideSeed && isValidSeedCode(overrideSeed)
+        ? overrideSeed
+        : isValidSeedCode(seedCode)
+          ? seedCode
+          : generateRandomSeed()
+    const scopeStage = scopeChoice === 'LEARNED' ? null : scopeChoice
+    const scopeLabel =
+      scopeChoice === 'LEARNED'
+        ? learnedMaxStage === 1
+          ? tText(lang, 'Chặng 1', 'Stage 1')
+          : tText(lang, `Chặng 1–${learnedMaxStage}`, `Stages 1–${learnedMaxStage}`)
+        : tText(lang, `Chặng ${scopeChoice}`, `Stage ${scopeChoice}`)
+
     try {
-      let rawPool: AdminPvpQuestionRaw[] = []
+      let resolvedSeed = activeSeed
+      let questions: PvpQuestionView[] = []
       try {
-        rawPool = await apiGetPvpPracticeQuestions({
-          deckCode: opts.deck?.deckCode ?? null,
+        const forged = await apiForgePvpQuestions({
+          seed: activeSeed,
+          count: roundCount,
+          scopeStage,
+          maxStage: learnedMaxStage,
+          mode: skillMode,
+          questionTypeFilter: mechanicFilter,
+          focusWords: scopeChoice === 'LEARNED' ? learnedFocusWords : [],
         })
+        resolvedSeed = forged.seed || activeSeed
+        questions = (forged.questions || []).map((q, idx) => ({
+          ...q,
+          index: idx,
+        }))
       } catch {
-        rawPool = FALLBACK_KAHOOT_QUESTIONS
-      }
-      if (!rawPool || rawPool.length === 0) rawPool = FALLBACK_KAHOOT_QUESTIONS
-
-      let pool = [...rawPool]
-      if (opts.deck) {
-        const byDeck = pool.filter((q) => q.deckCode === opts.deck?.deckCode)
-        if (byDeck.length > 0) pool = byDeck
-      } else {
-        const targetBand = opts.customBand ?? bandFilter
-        const targetMode = opts.customMode ?? skillMode
-        const targetMech = opts.customMechanic ?? mechanicFilter
-
-        if (targetBand !== 'ALL') {
-          const byBand = pool.filter((q) => q.bandLevel === targetBand)
-          if (byBand.length >= 4) pool = byBand
-        }
-        if (targetMode !== 'MIXED') {
-          const bySkill = pool.filter((q) => q.skill === targetMode)
-          if (bySkill.length >= 4) pool = bySkill
-        }
-        if (targetMech !== 'ALL') {
-          const byMech = pool.filter((q) => q.questionType === targetMech)
-          if (byMech.length >= 4) pool = byMech
-        }
-        pool.sort(() => Math.random() - 0.5)
+        questions = buildOfflineFallbackQuestions(roundCount, activeSeed)
       }
 
-      const desiredCount = opts.deck ? pool.length : Math.min(opts.rounds ?? totalRounds, pool.length)
-      const selected = pool.slice(0, desiredCount)
+      if (questions.length === 0) {
+        questions = buildOfflineFallbackQuestions(roundCount, activeSeed)
+      }
+
       const botMeta = getLocalBotMeta(botTier, lang)
-
-      const questions: PvpQuestionView[] = selected.map((q, idx) => ({
-        index: idx,
-        id: q.id ?? idx + 1,
-        stageOrder: q.stageOrder ?? 1,
-        deckCode: q.deckCode ?? 'general',
-        deckTitleVi: q.deckTitleVi ?? null,
-        deckTitleEn: q.deckTitleEn ?? null,
-        skill: q.skill,
-        questionType: q.questionType,
-        bandLevel: q.bandLevel,
-        promptVi: q.promptVi,
-        questionText: q.questionText,
-        audioScript: q.audioScript ?? null,
-        optionsJson: q.optionsJson ?? null,
-        hintVi: q.hintVi ?? null,
-        timeLimitSec: q.timeLimitSec || 22,
-        basePoints: q.basePoints || 1000,
-        correctOptionIndex: q.correctOptionIndex,
-        acceptedAnswers: q.acceptedAnswers ?? null,
-        explanationVi: q.explanationVi,
-      }))
-
       const rounds: PvpRoundState[] = questions.map((_, idx) => ({
         roundIndex: idx,
         p1Answer: null,
@@ -915,16 +1025,17 @@ export function PvpArenaView({
         p2TimeMs: 0,
       }))
 
-      setLastPlayedDeckCode(opts.deck?.deckCode ?? null)
+      setLastPlayedSeed(resolvedSeed)
+      setSeedCode(generateRandomSeed())
       setCurrentRoundIdx(0)
       setActiveMatch({
         id: Date.now(),
         roomPin: 'PRACTICE',
         status: 'IN_PROGRESS',
-        mode: opts.customMode ?? skillMode,
-        bandFilter: opts.deck?.bandLevel ?? opts.customBand ?? bandFilter,
-        deckCode: opts.deck?.deckCode ?? null,
-        deckTitle: opts.deck ? tText(lang, opts.deck.titleVi, opts.deck.titleEn) : null,
+        mode: skillMode,
+        bandFilter: scopeStage ? `STAGE_${scopeStage}` : `UP_TO_${learnedMaxStage}`,
+        deckCode: resolvedSeed,
+        deckTitle: `${tText(lang, 'Đề', 'Seed')} ${resolvedSeed} · ${scopeLabel} · ${questions.length} ${tText(lang, 'câu', 'Qs')}`,
         totalRounds: questions.length,
         vsBot: true,
         isLocalGuestMatch: true,
@@ -952,52 +1063,14 @@ export function PvpArenaView({
     }
   }
 
-  const launchDeckBattle = async (deck: PvpExamDeckSummary, vsBot: boolean) => {
-    if (!authUser) {
-      if (vsBot) {
-        await startGuestAiMatch({ deck })
-        return
-      }
-      onRequireAuth()
-      return
-    }
-
-    setStartingMatch(true)
-    setErrorMsg(null)
-    try {
-      const created = await apiCreatePvpMatch({
-        mode: 'MIXED',
-        bandFilter: deck.bandLevel,
-        deckCode: deck.deckCode,
-        stageOrder: deck.stageOrder,
-        totalRounds: deck.questionCount,
-        vsBot,
-        botTier,
-        quickMatchmaking: false,
-      })
-      setLastPlayedDeckCode(deck.deckCode)
-      setCurrentRoundIdx(0)
-      setActiveMatch(created)
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : tText(lang, 'Không thể khởi tạo đề thi Kahoot', 'Could not launch Kahoot pack'),
-      )
-    } finally {
-      setStartingMatch(false)
-    }
-  }
-
-  const launchCustomMatch = async (opts: { vsBot: boolean; quickMatchmaking?: boolean }) => {
+  const launchForgeMatch = async (opts: {
+    vsBot: boolean
+    quickMatchmaking?: boolean
+    overrideSeed?: string
+  }) => {
     if (!authUser) {
       if (opts.vsBot) {
-        await startGuestAiMatch({
-          customMode: skillMode,
-          customBand: bandFilter,
-          customMechanic: mechanicFilter,
-          rounds: totalRounds,
-        })
+        await startGuestAiMatch(opts.overrideSeed)
         return
       }
       onRequireAuth()
@@ -1006,17 +1079,29 @@ export function PvpArenaView({
 
     setStartingMatch(true)
     setErrorMsg(null)
+    const activeSeed =
+      opts.overrideSeed && isValidSeedCode(opts.overrideSeed)
+        ? opts.overrideSeed
+        : isValidSeedCode(seedCode)
+          ? seedCode
+          : generateRandomSeed()
+    const scopeStage = scopeChoice === 'LEARNED' ? null : scopeChoice
+
     try {
       const created = await apiCreatePvpMatch({
         mode: skillMode,
-        bandFilter,
+        seed: activeSeed,
+        scopeStage,
+        maxStage: learnedMaxStage,
+        focusWords: scopeChoice === 'LEARNED' ? learnedFocusWords : [],
         questionTypeFilter: mechanicFilter,
-        totalRounds,
+        totalRounds: roundCount,
         vsBot: opts.vsBot,
         botTier,
         quickMatchmaking: opts.quickMatchmaking,
       })
-      setLastPlayedDeckCode(null)
+      setLastPlayedSeed(created.deckCode ?? activeSeed)
+      setSeedCode(generateRandomSeed())
       setCurrentRoundIdx(0)
       setActiveMatch(created)
     } catch (err) {
@@ -1049,13 +1134,24 @@ export function PvpArenaView({
     }
   }
 
-  const filteredExamDecks = useMemo(() => {
-    return examDecks.filter((d) => {
-      if (selectedStageTab !== 'ALL' && d.stageOrder !== selectedStageTab) return false
-      if (deckSkillFilter !== 'ALL' && !d.skills.includes(deckSkillFilter)) return false
-      return true
-    })
-  }, [examDecks, selectedStageTab, deckSkillFilter])
+  const handleSwitchInMatchTrack = (trackId: BattleTrackId) => {
+    setMusicTrackPref(trackId)
+    setActiveTrack(trackId)
+    const running = battleMusic.start(trackId)
+    setMusicSuspended(!running)
+  }
+
+  const handleToggleHubPreview = (trackId: BattleTrackId) => {
+    if (hubPreviewTrack === trackId) {
+      battleMusic.stop()
+      setHubPreviewTrack(null)
+    } else {
+      setMusicTrackPref(trackId)
+      setActiveTrack(trackId)
+      battleMusic.start(trackId)
+      setHubPreviewTrack(trackId)
+    }
+  }
 
   // =========================================================================
   // RENDER 1: WAITING ROOM (KAHOOT PIN STADIUM LOBBY)
@@ -1177,19 +1273,17 @@ export function PvpArenaView({
       if (ok) skillStats[q.skill].ok++
     })
 
-    const replayDeck = lastPlayedDeckCode
-      ? examDecks.find((d) => d.deckCode === lastPlayedDeckCode) ?? null
-      : null
+    const replaySameSeed = activeMatch.deckCode || lastPlayedSeed
 
     return (
       <div className="mx-auto max-w-4xl space-y-6">
         <div
-          className={`rounded-3xl border p-7 text-center text-white shadow-xl ${
+          className={`hud-corners rounded-3xl border p-7 text-center text-white shadow-xl ${
             isWin
               ? 'border-emerald-300 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700'
               : isDraw
                 ? 'border-amber-300 bg-gradient-to-br from-amber-500 to-orange-600'
-                : 'arena-stadium-mesh border-indigo-400/30'
+                : 'arena-stadium-mesh border-cyan-400/30'
           }`}
         >
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-white/20 shadow-inner">
@@ -1198,12 +1292,12 @@ export function PvpArenaView({
             ) : isDraw ? (
               <Award className="h-8 w-8 text-white" aria-hidden="true" />
             ) : (
-              <Swords className="h-8 w-8 text-indigo-200" aria-hidden="true" />
+              <Swords className="h-8 w-8 text-cyan-200" aria-hidden="true" />
             )}
           </div>
 
           {activeMatch.deckTitle && (
-            <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-black/20 px-3.5 py-1 text-xs font-extrabold text-amber-200">
+            <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-black/25 px-3.5 py-1 text-xs font-extrabold text-amber-200">
               <span>{activeMatch.deckTitle}</span>
             </div>
           )}
@@ -1227,7 +1321,7 @@ export function PvpArenaView({
           ) : (
             <p className="mt-1 text-sm opacity-95">
               {tText(lang, 'Biến động xếp hạng trực tuyến:', 'Ranked ELO Rating Change:')}{' '}
-              <span className="rounded-lg bg-white/20 px-2.5 py-0.5 font-extrabold tabular-nums">
+              <span className="font-hud rounded-lg bg-white/20 px-2.5 py-0.5 font-extrabold tabular-nums">
                 {myEloDelta >= 0 ? `+${myEloDelta}` : myEloDelta} ELO
               </span>
             </p>
@@ -1243,7 +1337,7 @@ export function PvpArenaView({
               <div className="mt-2 text-sm font-extrabold">
                 {isP1 ? activeMatch.player1Name : activeMatch.player2Name} ({tText(lang, 'Bạn', 'You')})
               </div>
-              <div className="mt-1 font-mono-ipa text-3xl font-black tabular-nums text-amber-300">
+              <div className="font-hud mt-1 text-3xl font-black tabular-nums text-amber-300">
                 {myFinalScore.toLocaleString()}
               </div>
               <div className="text-xs tabular-nums opacity-90">
@@ -1254,7 +1348,7 @@ export function PvpArenaView({
             <div className="flex flex-col items-center rounded-2xl bg-white/10 p-4 backdrop-blur-xs">
               <AvatarBadge avatar={oppAvatar} size="md" />
               <div className="mt-2 text-sm font-extrabold">{oppName}</div>
-              <div className="mt-1 font-mono-ipa text-3xl font-black tabular-nums">
+              <div className="font-hud mt-1 text-3xl font-black tabular-nums">
                 {oppFinalScore.toLocaleString()}
               </div>
               <div className="text-xs tabular-nums opacity-85">
@@ -1290,14 +1384,26 @@ export function PvpArenaView({
           </div>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            {replayDeck && (
+            <button
+              type="button"
+              disabled={startingMatch}
+              onClick={() => void launchForgeMatch({ vsBot: true, overrideSeed: generateRandomSeed() })}
+              className="btn-tactile inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-amber-400 px-5 py-3 text-xs font-black text-slate-950 shadow-md hover:bg-amber-300 disabled:opacity-60"
+            >
+              <Dices className="h-4 w-4" aria-hidden="true" />
+              <span>{tText(lang, 'Đấu Đề Mới Cùng Cấu Hình', 'New Seed • Same Setup')}</span>
+            </button>
+            {replaySameSeed && (
               <button
                 type="button"
-                onClick={() => void launchDeckBattle(replayDeck, true)}
-                className="btn-tactile inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-amber-400 px-5 py-3 text-xs font-black text-slate-950 shadow-md hover:bg-amber-300"
+                disabled={startingMatch}
+                onClick={() => void launchForgeMatch({ vsBot: true, overrideSeed: replaySameSeed })}
+                className="btn-tactile inline-flex min-h-[46px] items-center gap-2 rounded-2xl border border-white/35 bg-white/15 px-5 py-3 text-xs font-black text-white hover:bg-white/25 disabled:opacity-60"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                <span>{tText(lang, 'Phục thù / Đấu lại bộ đề này', 'Rematch This Exam Pack')}</span>
+                <span>
+                  {tText(lang, `Đấu lại đúng đề này (${replaySameSeed})`, `Replay Exact Seed (${replaySameSeed})`)}
+                </span>
               </button>
             )}
             <button
@@ -1308,7 +1414,7 @@ export function PvpArenaView({
               }}
               className="btn-tactile min-h-[46px] rounded-2xl bg-white px-6 py-3 text-xs font-black text-slate-900 shadow-md hover:bg-slate-100"
             >
-              {tText(lang, 'Chọn Bộ Đề Kahoot Khác (0 → 9.0+)', 'Browse All 21 Kahoot Exam Packs')}
+              {tText(lang, 'Về Lò Rèn Đề Vô Hạn ∞', 'Back to Infinite Forge ∞')}
             </button>
             {activeMatch.isLocalGuestMatch && !authUser && (
               <button
@@ -1448,36 +1554,35 @@ export function PvpArenaView({
     const TypeIcon = typeMeta.icon
 
     return (
-      <div className="mx-auto max-w-4xl space-y-5">
-        {/* Top Stadium HUD Scoreboard */}
-        <div className="card-elevated rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          {activeMatch.deckTitle && (
-            <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5 text-xs font-extrabold dark:border-slate-800">
-              <span className="truncate text-indigo-600 dark:text-indigo-400">
-                {activeMatch.deckTitle}
-              </span>
-              <div className="flex items-center gap-2">
-                {liveStreak >= 2 && (
-                  <span
-                    key={liveStreak}
-                    className="animate-combo-pop inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-black text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
-                  >
-                    <Flame className="h-3.5 w-3.5 fill-current text-amber-500" aria-hidden="true" />
-                    <span>Combo x{liveStreak}</span>
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setSfxEnabled((v) => !v)}
-                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                  aria-label={tText(lang, 'Bật/Tắt âm thanh hiệu ứng', 'Toggle sound effects')}
-                  title={tText(lang, 'Âm thanh hiệu ứng Kahoot', 'Kahoot Sound Effects')}
+      <div className="mx-auto max-w-4xl space-y-4">
+        {/* Top Stadium HUD Scoreboard + Parallel Battle Music Console */}
+        <div className="card-elevated hud-corners rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 text-xs font-extrabold dark:border-slate-800">
+            <span className="truncate text-emerald-700 dark:text-emerald-300">
+              {activeMatch.deckTitle || `Đề ${activeMatch.deckCode || 'INFINITY'}`}
+            </span>
+            <div className="flex items-center gap-2">
+              {liveStreak >= 2 && (
+                <span
+                  key={liveStreak}
+                  className="animate-combo-pop inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-black text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
                 >
-                  {sfxEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-                </button>
-              </div>
+                  <Flame className="h-3.5 w-3.5 fill-current text-amber-500" aria-hidden="true" />
+                  <span>Combo x{liveStreak}</span>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setSfxEnabled((v) => !v)}
+                className="flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                aria-label={tText(lang, 'Bật/Tắt âm thanh hiệu ứng', 'Toggle sound effects')}
+                title={tText(lang, 'Âm thanh hiệu ứng Kahoot', 'Kahoot Sound Effects')}
+              >
+                {sfxEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                <span>SFX</span>
+              </button>
             </div>
-          )}
+          </div>
 
           <div className="grid grid-cols-12 items-center gap-3">
             <div className="col-span-5 flex items-center gap-3">
@@ -1486,18 +1591,18 @@ export function PvpArenaView({
                 <div className="truncate text-xs font-bold text-slate-500 dark:text-slate-400">
                   {isP1 ? activeMatch.player1Name : activeMatch.player2Name} ({tText(lang, 'Bạn', 'You')})
                 </div>
-                <div className="font-mono-ipa text-xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">
-                  {myLiveScore.toLocaleString()} <span className="text-xs font-bold">pts</span>
+                <div className="font-hud text-xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">
+                  {myLiveScore.toLocaleString()} <span className="text-xs font-bold">PTS</span>
                 </div>
               </div>
             </div>
 
             <div className="col-span-2 text-center">
-              <div className="inline-flex flex-col items-center rounded-2xl bg-slate-100 px-3 py-1.5 dark:bg-slate-800">
+              <div className="inline-flex flex-col items-center rounded-2xl border border-cyan-500/20 bg-slate-100 px-3 py-1.5 dark:bg-slate-800">
                 <span className="text-[10px] font-extrabold uppercase text-slate-400">
                   {tText(lang, 'Câu', 'Round')}
                 </span>
-                <span className="font-mono-ipa text-sm font-black tabular-nums text-slate-900 dark:text-white">
+                <span className="font-hud text-sm font-black tabular-nums text-slate-900 dark:text-white">
                   {currentRoundIdx + 1}/{activeMatch.totalRounds}
                 </span>
               </div>
@@ -1513,22 +1618,122 @@ export function PvpArenaView({
                   )}
                   <span className="truncate">{oppName}</span>
                 </div>
-                <div className="font-mono-ipa text-xl font-black tabular-nums text-indigo-600 dark:text-indigo-400">
-                  {oppLiveScore.toLocaleString()} <span className="text-xs font-bold">pts</span>
+                <div className="font-hud text-xl font-black tabular-nums text-indigo-600 dark:text-indigo-400">
+                  {oppLiveScore.toLocaleString()} <span className="text-xs font-bold">PTS</span>
                 </div>
               </div>
               <AvatarBadge avatar={oppAvatar} size="md" />
             </div>
           </div>
+
+          {/* Live Battle Music Synthesizer Bar (3 Tracks + Mute + Volume + 3-Bar EQ) */}
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-cyan-400/20 bg-slate-950/90 px-3.5 py-2.5 text-slate-100">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div
+                aria-hidden="true"
+                className="mr-1 flex h-6 items-end gap-0.5 rounded-lg bg-cyan-500/15 px-2 py-1"
+              >
+                <span
+                  className={`h-full w-1 rounded-full bg-cyan-400 ${
+                    !musicMuted && !musicSuspended ? 'animate-eq-pulse-1' : 'scale-y-35'
+                  }`}
+                />
+                <span
+                  className={`h-full w-1 rounded-full bg-blue-400 ${
+                    !musicMuted && !musicSuspended ? 'animate-eq-pulse-2' : 'scale-y-35'
+                  }`}
+                />
+                <span
+                  className={`h-full w-1 rounded-full bg-purple-400 ${
+                    !musicMuted && !musicSuspended ? 'animate-eq-pulse-3' : 'scale-y-35'
+                  }`}
+                />
+              </div>
+
+              {musicSuspended && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ok = battleMusic.start(activeTrack)
+                    setMusicSuspended(!ok)
+                  }}
+                  className="btn-neon inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold"
+                >
+                  <Volume2 className="h-4 w-4" aria-hidden="true" />
+                  <span>{tText(lang, 'Bật nhạc chiến đấu', 'Enable Battle Music')}</span>
+                </button>
+              )}
+
+              {BATTLE_TRACKS.map((tr) => {
+                const TrackIcon =
+                  tr.id === 'CYBER_CLASH' ? Zap : tr.id === 'NEON_SIEGE' ? Shield : Flame
+                const isCurr = activeTrack === tr.id
+                return (
+                  <button
+                    key={tr.id}
+                    type="button"
+                    onClick={() => handleSwitchInMatchTrack(tr.id)}
+                    aria-label={`${tText(lang, 'Nhạc nền chiến đấu:', 'Battle music track:')} ${tr.name}`}
+                    aria-pressed={isCurr}
+                    className={`btn-tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold ${
+                      isCurr
+                        ? 'bg-gradient-to-r from-cyan-500/30 to-purple-500/30 text-cyan-200 ring-1 ring-cyan-400/60 shadow-[0_0_14px_-4px_rgba(34,211,238,0.65)]'
+                        : 'bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                    }`}
+                  >
+                    <TrackIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{tr.name}</span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setMusicMuted((m) => !m)}
+                aria-label={
+                  musicMuted
+                    ? tText(lang, 'Bật lại nhạc nền', 'Unmute battle music')
+                    : tText(lang, 'Tắt tiếng nhạc nền', 'Mute battle music')
+                }
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-cyan-400/20 bg-slate-900 text-cyan-300 hover:border-cyan-400/50 hover:bg-slate-800"
+              >
+                {musicMuted ? (
+                  <VolumeX className="h-4 w-4 text-rose-400" aria-hidden="true" />
+                ) : (
+                  <Music className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(musicVolume * 100)}
+                onChange={(e) => {
+                  const v = Number(e.target.value) / 100
+                  setMusicVolume(v)
+                  if (v > 0 && musicMuted) setMusicMuted(false)
+                }}
+                aria-label={tText(lang, 'Âm lượng nhạc nền chiến đấu', 'Battle music volume')}
+                className="lexi-range w-24 sm:w-28"
+              />
+            </div>
+          </div>
         </div>
 
         {/* Main Question Arena Card */}
-        <div className="card-elevated overflow-hidden rounded-3xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          {/* Dynamic Progress Timer Bar */}
+        <div className="card-elevated hud-corners overflow-hidden rounded-3xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          {/* Dynamic Neon Progress Timer Bar */}
           <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-800">
             <div
               className={`h-full transition-all duration-300 ${
-                timeLeft <= 5 ? 'bg-rose-500' : timeLeft <= 10 ? 'bg-amber-500' : 'bg-emerald-500'
+                timeLeft <= 5
+                  ? 'bg-rose-500 shadow-[0_0_14px_rgba(244,63,94,0.85)]'
+                  : timeLeft <= 10
+                    ? 'bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.7)]'
+                    : 'bg-gradient-to-r from-cyan-400 via-emerald-400 to-blue-500 shadow-[0_0_14px_rgba(34,211,238,0.75)]'
               }`}
               style={{ width: `${myAnswer !== null ? 100 : timePct}%` }}
             />
@@ -1553,10 +1758,10 @@ export function PvpArenaView({
 
               {myAnswer === null && (
                 <div
-                  className={`inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-1.5 font-mono-ipa text-sm font-black tabular-nums ${
+                  className={`font-hud inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-sm font-black tabular-nums ${
                     timeLeft <= 5
                       ? 'animate-pulse bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
-                      : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-white'
+                      : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-cyan-300'
                   }`}
                 >
                   <Timer className="h-4 w-4" aria-hidden="true" />
@@ -1956,32 +2161,38 @@ export function PvpArenaView({
   }
 
   // =========================================================================
-  // RENDER 4: FLAGSHIP KAHOOT STADIUM HUB (21 EXAM PACKS 0->9.0+ & CUSTOM DUEL)
+  // RENDER 4: CYBER KAHOOT STADIUM HUB — INFINITE SEEDED QUESTION FORGE ∞
   // =========================================================================
+  const learnedRangeLabel =
+    learnedMaxStage === 1
+      ? tText(lang, 'Chặng 1', 'Stage 1')
+      : tText(lang, `Chặng 1→${learnedMaxStage}`, `Stages 1→${learnedMaxStage}`)
+
   return (
     <div className="space-y-6">
-      {/* Stadium Aurora Bento Hero */}
-      <div className="arena-stadium-mesh relative overflow-hidden rounded-3xl border border-indigo-400/25 p-6 text-white shadow-xl sm:p-8">
+      {/* Cyber Stadium Hero Banner */}
+      <div className="arena-stadium-mesh hud-corners scanline-overlay relative overflow-hidden rounded-3xl border border-cyan-400/25 p-6 text-white shadow-2xl sm:p-8">
         <div className="grid items-center gap-6 lg:grid-cols-12">
           <div className="lg:col-span-8">
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-extrabold tracking-wide uppercase backdrop-blur-xs">
-              <Swords className="h-4 w-4 text-amber-300" aria-hidden="true" />
-              <span>LEXIARENA KAHOOT STADIUM • BAND 0 → IELTS 9.0+</span>
+            <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3.5 py-1 text-xs font-extrabold tracking-wide text-cyan-200 uppercase backdrop-blur-xs">
+              <Cpu className="h-4 w-4 text-cyan-300" aria-hidden="true" />
+              <span>LEXIARENA CYBER STADIUM • INFINITE FORGE</span>
+              <span className="neon-text font-hud text-base leading-none font-black">∞</span>
             </div>
 
             <h1 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">
               {tText(
                 lang,
-                'Đấu Trường Kahoot 1 vs 1 Toàn Diện: Từ Vựng • Ngữ Pháp • Nghe • Viết',
-                'Full 4-Skill 1v1 Kahoot Arena: Vocabulary • Grammar • Listening • Writing',
+                'Lò Rèn Đề Kahoot 1v1 Vô Hạn: Từ Vựng • Ngữ Pháp • Nghe • Viết',
+                'Infinite 4-Skill 1v1 Kahoot Forge: Vocabulary • Grammar • Listening • Writing',
               )}
             </h1>
 
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-indigo-100">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-200/90">
               {tText(
                 lang,
-                'Hệ thống 21 bộ đề thi Kahoot biên soạn bài bản từ mất gốc (Band 0–3.5) lên đỉnh cao IELTS 9.0+, tích hợp 5 dạng câu hỏi tương tác thực chiến. Đấu ngay với AI Rival hoặc mở phòng PIN 2 người!',
-                '21 structured Kahoot Exam Packs spanning Beginner (0–3.5) to IELTS 9.0+ Mastery across 5 interactive question mechanics. Battle AI Rivals instantly or host 2-player PIN rooms!',
+                'Kho đề vô hạn ∞ sinh tự động trực tiếp từ những chặng lộ trình & từ vựng bạn đã học, kết hợp 3 bản nhạc nền chiến đấu căng thẳng và các mức đấu 10, 15, 30, 50 câu!',
+                'Endless procedural exam sets synthesized directly from your studied stages & vocabulary, paired with 3 live combat soundtracks and 10, 15, 30, or 50-round duels!',
               )}
             </p>
 
@@ -2000,9 +2211,9 @@ export function PvpArenaView({
                 return (
                   <span
                     key={m.en}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-white/95 backdrop-blur-xs"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/20 bg-white/10 px-3 py-1.5 text-white/95 backdrop-blur-xs"
                   >
-                    <MIcon className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+                    <MIcon className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
                     <span>{tText(lang, m.vi, m.en)}</span>
                   </span>
                 )
@@ -2010,8 +2221,8 @@ export function PvpArenaView({
             </div>
           </div>
 
-          {/* Right: Live Ranked ELO Card */}
-          <div className="rounded-3xl border border-white/15 bg-white/12 p-5 backdrop-blur-md lg:col-span-4">
+          {/* Right: Live Ranked ELO & Infinite Badge Card */}
+          <div className="rounded-3xl border border-cyan-400/25 bg-[#070c1d]/75 p-5 backdrop-blur-md lg:col-span-4">
             {authUser ? (
               <>
                 <div className="flex items-center justify-between gap-2">
@@ -2019,20 +2230,20 @@ export function PvpArenaView({
                     <AvatarBadge avatar={authUser.avatarEmoji} size="md" />
                     <div className="min-w-0">
                       <div className="truncate text-sm font-extrabold">{authUser.fullName}</div>
-                      <div className="text-[11px] text-indigo-200">@{authUser.username}</div>
+                      <div className="text-[11px] text-cyan-200/80">@{authUser.username}</div>
                     </div>
                   </div>
-                  <span className="rounded-xl bg-amber-400/20 px-2.5 py-1 text-[10px] font-black tracking-wide text-amber-300 uppercase">
+                  <span className="rounded-xl border border-amber-400/30 bg-amber-400/15 px-2.5 py-1 text-[10px] font-black tracking-wide text-amber-300 uppercase">
                     {computeRankTierLabel(authUser.eloRating)}
                   </span>
                 </div>
 
-                <div className="mt-4 flex items-baseline justify-between border-t border-white/10 pt-3">
+                <div className="mt-4 flex items-baseline justify-between border-t border-cyan-400/15 pt-3">
                   <div>
-                    <div className="text-[10px] font-bold tracking-wider text-indigo-200 uppercase">
+                    <div className="text-[10px] font-bold tracking-wider text-cyan-200/75 uppercase">
                       ELO Rating
                     </div>
-                    <div className="font-mono-ipa text-3xl font-black tabular-nums text-amber-300">
+                    <div className="font-hud text-3xl font-black tabular-nums text-amber-300">
                       {authUser.eloRating}
                     </div>
                   </div>
@@ -2040,7 +2251,7 @@ export function PvpArenaView({
                     <div className="text-emerald-300">
                       {authUser.pvpWins} {tText(lang, 'Thắng', 'Wins')}
                     </div>
-                    <div className="text-indigo-200">
+                    <div className="text-slate-300">
                       {authUser.pvpLosses} {tText(lang, 'Thua', 'Losses')}
                     </div>
                   </div>
@@ -2048,17 +2259,18 @@ export function PvpArenaView({
               </>
             ) : (
               <div className="space-y-3 text-center">
-                <div className="text-xs font-bold leading-relaxed text-indigo-100">
+                <div className="neon-text font-hud text-3xl leading-none font-black">∞</div>
+                <div className="text-xs font-bold leading-relaxed text-slate-200">
                   {tText(
                     lang,
-                    'Chơi thử miễn phí toàn bộ 21 Bộ đề Kahoot với AI Rival ngay bên dưới, hoặc đăng nhập để mở phòng PIN & đua Top ELO!',
-                    'Practice all 21 Kahoot Exam Packs vs AI Rivals instantly with zero login, or sign in for 2-player PIN rooms & Ranked ELO!',
+                    'Đấu thử ngay Kho đề vô hạn ∞ với AI Rival không cần đăng nhập, hoặc đăng nhập để mở phòng PIN 2 người & đua Top ELO!',
+                    'Battle AI Rivals across the Infinite Question Forge ∞ with zero login, or sign in for 2-player PIN rooms & Ranked ELO!',
                   )}
                 </div>
                 <button
                   type="button"
                   onClick={onRequireAuth}
-                  className="btn-tactile min-h-[44px] w-full rounded-2xl bg-amber-400 py-2.5 text-xs font-black text-slate-950 shadow-sm hover:bg-amber-300"
+                  className="btn-neon min-h-[44px] w-full rounded-2xl py-2.5 text-xs font-black"
                 >
                   {tText(lang, 'Đăng nhập / Đăng ký Đua Hạng ELO', 'Sign In / Register for Ranked ELO')}
                 </button>
@@ -2069,54 +2281,404 @@ export function PvpArenaView({
       </div>
 
       {errorMsg && (
-        <div className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300"
+        >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      {/* Top Quick Controls Row: Mode Switcher + AI Rival Difficulty + Join Friend PIN */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        {/* Mode Switcher + AI Rival Selector */}
-        <div className="card-elevated flex flex-col justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex rounded-2xl bg-slate-100 p-1 dark:bg-slate-800">
+      {/* ===================================================================== */}
+      {/* MAIN INFINITE FORGE CONSOLE + PIN ROOM JOIN                           */}
+      {/* ===================================================================== */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* LEFT 8 COLS: Lò Rèn Đề Vô Hạn (Infinite Question Forge) */}
+        <div className="card-elevated hud-corners space-y-6 rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-400/35 bg-cyan-500/10">
+                <span className="neon-text font-hud text-2xl font-black">∞</span>
+              </div>
+              <div>
+                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                  {tText(lang, 'Lò Rèn Đề Vô Hạn (Infinite Forge)', 'Infinite Question Forge')}
+                </h2>
+                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  {scopeChoice === 'LEARNED'
+                    ? tText(
+                        lang,
+                        `Đề được trộn từ kiến thức ${learnedRangeLabel} bạn đã học + ${learnedFocusWords.length} từ bạn đã ôn`,
+                        `Synthesized from your studied ${learnedRangeLabel} + ${learnedFocusWords.length} reviewed words`,
+                      )
+                    : tText(
+                        lang,
+                        `Đề chuyên sâu kiến thức Chặng ${scopeChoice} (Band ${STAGE_META[scopeChoice - 1]?.band}) · Kho đề vô hạn ∞`,
+                        `Focused on Stage ${scopeChoice} (Band ${STAGE_META[scopeChoice - 1]?.band}) · Infinite Forge ∞`,
+                      )}
+                </p>
+              </div>
+            </div>
+
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-extrabold text-cyan-700 dark:text-cyan-300">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{tText(lang, 'Kho đề vô hạn ∞', 'Unlimited Sets ∞')}</span>
+            </span>
+          </div>
+
+          {/* (A) Knowledge Scope Chips: Learned Knowledge (Stage 1->N) + Stages 1..7 */}
+          <div className="space-y-2">
+            <div className="text-xs font-extrabold tracking-wide text-slate-600 uppercase dark:text-slate-300">
+              {tText(lang, '1. Nguồn Kiến Thức Đưa Vào Đề Đấu', '1. Knowledge Scope')}
+            </div>
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => setHubTab('DECK_PACKS')}
-                className={`btn-tactile inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold ${
-                  hubTab === 'DECK_PACKS'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                onClick={() => setScopeChoice('LEARNED')}
+                className={`btn-tactile inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold ${
+                  scopeChoice === 'LEARNED'
+                    ? 'btn-neon'
+                    : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200'
                 }`}
               >
-                <Layers className="h-4 w-4" aria-hidden="true" />
+                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>
-                  {tText(lang, `Kho ${examDecks.length} Bộ Đề Kahoot (0 → 9.0+)`, `${examDecks.length} Curated Kahoot Packs`)}
+                  {tText(
+                    lang,
+                    `Kiến thức đã học · ${learnedRangeLabel}`,
+                    `Learned Knowledge · ${learnedRangeLabel}`,
+                  )}
                 </span>
               </button>
 
+              {STAGE_META.map((st) => {
+                const active = scopeChoice === st.stageOrder
+                return (
+                  <button
+                    key={st.stageOrder}
+                    type="button"
+                    onClick={() => setScopeChoice(st.stageOrder as ForgeScopeChoice)}
+                    className={`btn-tactile min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-extrabold ${
+                      active
+                        ? 'btn-neon'
+                        : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300'
+                    }`}
+                  >
+                    {tText(lang, st.shortVi, st.shortEn)}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* (B) Skill Segmented Selector */}
+          <div className="space-y-2">
+            <div className="text-xs font-extrabold tracking-wide text-slate-600 uppercase dark:text-slate-300">
+              {tText(lang, '2. Kỹ Năng Thi Đấu', '2. Target Skill')}
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              {(
+                [
+                  { id: 'MIXED' as const, vi: 'Tổng hợp', en: 'All Mixed', icon: Swords },
+                  { id: 'VOCABULARY' as const, vi: 'Từ vựng', en: 'Vocabulary', icon: BookOpen },
+                  { id: 'GRAMMAR' as const, vi: 'Ngữ pháp', en: 'Grammar', icon: GraduationCap },
+                  { id: 'LISTENING' as const, vi: 'Nghe', en: 'Listening', icon: Headphones },
+                  { id: 'WRITING' as const, vi: 'Viết', en: 'Writing', icon: PenTool },
+                ] as const
+              ).map((sk) => {
+                const Icon = sk.icon
+                const active = skillMode === sk.id
+                return (
+                  <button
+                    key={sk.id}
+                    type="button"
+                    onClick={() => setSkillMode(sk.id)}
+                    className={`btn-tactile flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-extrabold ${
+                      active
+                        ? 'border-emerald-400 bg-emerald-500/15 text-emerald-700 ring-2 ring-emerald-500/25 dark:text-emerald-300'
+                        : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{tText(lang, sk.vi, sk.en)}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* (C) Match Length Segmented: 10 / 15 / 30 / 50 Questions */}
+          <div className="space-y-2">
+            <div className="text-xs font-extrabold tracking-wide text-slate-600 uppercase dark:text-slate-300">
+              {tText(lang, '3. Mức Số Lượng Câu Hỏi Mỗi Đề', '3. Questions per Exam Set')}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {(
+                [
+                  { count: 10 as const, tagVi: 'Tốc chiến', tagEn: 'Sprint' },
+                  { count: 15 as const, tagVi: 'Tiêu chuẩn', tagEn: 'Standard' },
+                  { count: 30 as const, tagVi: 'Chuyên sâu', tagEn: 'Intensive' },
+                  { count: 50 as const, tagVi: 'Đại chiến', tagEn: 'Endurance' },
+                ] as const
+              ).map((opt) => {
+                const active = roundCount === opt.count
+                return (
+                  <button
+                    key={opt.count}
+                    type="button"
+                    onClick={() => setRoundCount(opt.count)}
+                    className={`btn-tactile flex min-h-[54px] flex-col items-center justify-center rounded-2xl border px-3 py-2 ${
+                      active
+                        ? 'border-cyan-400 bg-cyan-500/15 text-cyan-800 ring-2 ring-cyan-400/35 dark:text-cyan-200'
+                        : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300'
+                    }`}
+                  >
+                    <span className="font-hud text-base font-black tabular-nums">
+                      {opt.count}{' '}
+                      <span className="font-sans text-xs font-extrabold">
+                        {tText(lang, 'câu', 'Qs')}
+                      </span>
+                    </span>
+                    <span className="text-[11px] font-semibold opacity-80">
+                      {tText(lang, opt.tagVi, opt.tagEn)}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* (D) Seed Code ("Mã đề") + Collapsible Mechanic Filter */}
+          <div className="grid gap-4 sm:grid-cols-12">
+            <div className="sm:col-span-7">
+              <label
+                htmlFor="forge-seed-input"
+                className="mb-1.5 block text-xs font-extrabold tracking-wide text-slate-600 uppercase dark:text-slate-300"
+              >
+                {tText(lang, '4. Mã Đề (Chia sẻ để thi cùng một đề)', '4. Exam Seed Code (Shareable)')}
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="forge-seed-input"
+                  type="text"
+                  value={seedCode}
+                  onChange={(e) => setSeedCode(sanitizeSeedInput(e.target.value))}
+                  placeholder="LX-7F3K9Q"
+                  className="min-h-[46px] w-full flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm font-black tracking-wider text-slate-900 uppercase focus:border-cyan-400 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-cyan-200"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSeedCode(generateRandomSeed())}
+                  className="btn-tactile inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-xs font-extrabold text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  aria-label={tText(lang, 'Đổi mã đề ngẫu nhiên mới', 'Roll new random seed')}
+                >
+                  <Dices className="h-4 w-4 text-cyan-500" aria-hidden="true" />
+                  <span>{tText(lang, 'Đổi đề', 'Roll')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(seedCode)
+                    setCopiedSeed(true)
+                    window.setTimeout(() => setCopiedSeed(false), 1800)
+                  }}
+                  className="btn-tactile flex min-h-[46px] min-w-[46px] items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  aria-label={tText(lang, 'Sao chép mã đề', 'Copy seed code')}
+                >
+                  <Copy className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              {copiedSeed && (
+                <p className="mt-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                  {tText(lang, 'Đã sao chép mã đề!', 'Seed code copied!')}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-col justify-end sm:col-span-5">
               <button
                 type="button"
-                onClick={() => setHubTab('CUSTOM_MIX')}
-                className={`btn-tactile inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold ${
-                  hubTab === 'CUSTOM_MIX'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                }`}
+                onClick={() => setShowAdvancedMechanic((v) => !v)}
+                aria-expanded={showAdvancedMechanic}
+                className="btn-tactile flex min-h-[46px] w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
-                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-                <span>{tText(lang, 'Đấu Tự Do & Lọc Dạng Câu', 'Custom Skill & Mechanic Duel')}</span>
+                <span className="flex items-center gap-2">
+                  <SlidersHorizontal className="h-4 w-4 text-purple-500" aria-hidden="true" />
+                  <span>
+                    {mechanicFilter === 'ALL'
+                      ? tText(lang, 'Dạng câu: Trộn đủ 5 cơ chế', 'Mechanics: All 5 Mixed')
+                      : getQuestionTypeMeta(mechanicFilter, lang).short}
+                  </span>
+                </span>
+                {showAdvancedMechanic ? (
+                  <ChevronUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
 
-          {/* Global AI Rival Tier Picker */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/50">
-            <div className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-              {tText(lang, 'Đối thủ AI Rival khi đấu đơn 1v1:', '1v1 AI Rival Difficulty:')}
+          {showAdvancedMechanic && (
+            <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
+              {(
+                [
+                  { id: 'ALL' as const, vi: 'Trộn cả 5 dạng câu Kahoot', en: 'All 5 Mechanics' },
+                  { id: 'SENTENCE_ORDER' as const, vi: 'Ghép từ thành câu', en: 'Sentence Builder' },
+                  { id: 'FILL_BLANK' as const, vi: 'Điền từ ô trống', en: 'Gap-Fill Typing' },
+                  { id: 'WORD_UPGRADE' as const, vi: 'Nâng cấp từ [...]', en: 'Word Upgrade' },
+                  { id: 'MCQ' as const, vi: 'Trắc nghiệm 4 ô', en: '4-Tile MCQ' },
+                  { id: 'TRUE_FALSE' as const, vi: 'Đúng / Sai tốc độ', en: 'Speed True/False' },
+                ] as const
+              ).map((mc) => {
+                const active = mechanicFilter === mc.id
+                return (
+                  <button
+                    key={mc.id}
+                    type="button"
+                    onClick={() => setMechanicFilter(mc.id)}
+                    className={`btn-tactile min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-extrabold ${
+                      active
+                        ? 'bg-purple-600 text-white'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                    }`}
+                  >
+                    {tText(lang, mc.vi, mc.en)}
+                  </button>
+                )
+              })}
             </div>
-            <div className="flex flex-wrap gap-1.5">
+          )}
+
+          {/* (E) Launch Actions */}
+          <div className="grid gap-3 pt-1 sm:grid-cols-12">
+            <button
+              type="button"
+              disabled={startingMatch}
+              onClick={() => void launchForgeMatch({ vsBot: true })}
+              className="btn-neon flex min-h-[52px] items-center justify-center gap-2.5 rounded-2xl px-5 py-3.5 text-sm font-black disabled:opacity-60 sm:col-span-6"
+            >
+              <Play className="h-4 w-4 shrink-0 fill-current" aria-hidden="true" />
+              <span>
+                {authUser
+                  ? tText(lang, `Đấu AI Ngay (${roundCount} câu · Tính ELO)`, `Battle AI Now (${roundCount} Qs · ELO)`)
+                  : tText(lang, `Đấu AI Ngay (${roundCount} câu · Chơi thử)`, `Battle AI Now (${roundCount} Qs · Practice)`)}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={startingMatch}
+              onClick={() => void launchForgeMatch({ vsBot: false, quickMatchmaking: false })}
+              className="btn-tactile flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-3.5 text-xs font-black text-white shadow-sm hover:bg-indigo-500 disabled:opacity-60 sm:col-span-3"
+            >
+              <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{tText(lang, 'Tạo Phòng PIN', 'Create PIN Room')}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={startingMatch}
+              onClick={() => void launchForgeMatch({ vsBot: false, quickMatchmaking: true })}
+              className="btn-tactile flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border-2 border-cyan-400/35 bg-cyan-500/10 px-4 py-3.5 text-xs font-black text-cyan-800 hover:bg-cyan-500/20 disabled:opacity-60 dark:text-cyan-200 sm:col-span-3"
+            >
+              <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{tText(lang, 'Ghép Trận Nhanh', 'Quick Match')}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* RIGHT 4 COLS: AI Rival Tier + 3 Battle Soundtrack Selector + Join PIN */}
+        <div className="space-y-5 lg:col-span-4">
+          {/* 3 Battle Music Soundtracks Card */}
+          <div className="card-elevated rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                <Music className="h-4 w-4 text-cyan-500" aria-hidden="true" />
+                <span>{tText(lang, '3 Nhạc Nền Chiến Đấu 1v1', '3 Combat Soundtracks')}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setMusicTrackPref('RANDOM')
+                  if (hubPreviewTrack) {
+                    battleMusic.stop()
+                    setHubPreviewTrack(null)
+                  }
+                }}
+                className={`min-h-[36px] rounded-xl px-2.5 py-1 text-[11px] font-extrabold ${
+                  musicTrackPref === 'RANDOM'
+                    ? 'bg-cyan-500/20 text-cyan-700 ring-1 ring-cyan-400/50 dark:text-cyan-300'
+                    : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                }`}
+              >
+                {tText(lang, 'Ngẫu nhiên', 'Random')}
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {tText(
+                lang,
+                'Chạy song song suốt trận đấu, tự động dồn nhịp khi còn ≤ 5 giây cuối!',
+                'Plays continuously during duels and intensifies in the final 5 seconds!',
+              )}
+            </p>
+
+            <div className="mt-3 space-y-2">
+              {BATTLE_TRACKS.map((tr) => {
+                const selected = musicTrackPref === tr.id
+                const previewing = hubPreviewTrack === tr.id
+                const Icon = tr.id === 'CYBER_CLASH' ? Zap : tr.id === 'NEON_SIEGE' ? Shield : Flame
+                return (
+                  <div
+                    key={tr.id}
+                    className={`flex items-center justify-between gap-2 rounded-2xl border p-2.5 transition ${
+                      selected
+                        ? 'border-cyan-400/50 bg-cyan-500/10'
+                        : 'border-slate-200/80 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-800/50'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setMusicTrackPref(tr.id)}
+                      className="flex min-h-[40px] flex-1 items-center gap-2.5 text-left"
+                    >
+                      <Icon className="h-4 w-4 shrink-0 text-cyan-500" aria-hidden="true" />
+                      <div>
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                          {tr.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {tText(lang, tr.tagVi, tr.tagEn)}
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleHubPreview(tr.id)}
+                      aria-label={`${tText(lang, 'Nghe thử nhạc nền', 'Preview soundtrack')} ${tr.name}`}
+                      className={`btn-tactile inline-flex min-h-[40px] items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-extrabold ${
+                        previewing
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                      }`}
+                    >
+                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{previewing ? tText(lang, 'Dừng', 'Stop') : tText(lang, 'Nghe thử', 'Test')}</span>
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* AI Rival Difficulty Card */}
+          <div className="card-elevated rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+              {tText(lang, 'Cấp Độ Đối Thủ AI Rival', '1v1 AI Rival Difficulty')}
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2">
               {(
                 [
                   { id: 'BAND_45' as const, label: 'Mochi 4.5' },
@@ -2129,10 +2691,10 @@ export function PvpArenaView({
                   key={tier.id}
                   type="button"
                   onClick={() => setBotTier(tier.id)}
-                  className={`btn-tactile rounded-xl px-3 py-1.5 text-xs font-extrabold ${
+                  className={`btn-tactile min-h-[44px] rounded-xl px-3 py-2 text-xs font-extrabold ${
                     botTier === tier.id
                       ? 'bg-emerald-600 text-white shadow-2xs'
-                      : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-700'
+                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
                   }`}
                 >
                   {tier.label}
@@ -2140,428 +2702,39 @@ export function PvpArenaView({
               ))}
             </div>
           </div>
-        </div>
 
-        {/* Instant Join Friend's PIN Room */}
-        <div className="card-elevated flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-5">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                {tText(lang, 'Vào Phòng Bạn Bè Bằng Mã PIN', 'Join Friend’s 1v1 PIN Room')}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {tText(lang, 'Nhập mã PIN 6 số hoặc bấm Ghép trận nhanh trực tuyến', 'Enter a 6-digit Room PIN or queue Quick Match')}
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={startingMatch}
-              onClick={() => void launchCustomMatch({ vsBot: false, quickMatchmaking: true })}
-              className="btn-tactile inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-extrabold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
-            >
-              <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{tText(lang, 'Ghép nhanh', 'Quick Match')}</span>
-            </button>
-          </div>
-
-          <form onSubmit={handleJoinPin} className="mt-3 flex gap-2.5">
-            <input
-              type="text"
-              maxLength={8}
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder={tText(lang, 'PIN 6 số...', '6-digit PIN')}
-              aria-label={tText(lang, 'Mã PIN phòng đấu', 'Room PIN')}
-              className="min-h-[46px] w-full flex-1 rounded-2xl border-2 border-slate-200 bg-slate-50 px-3 text-center font-mono-ipa text-base font-black tracking-[0.18em] tabular-nums text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-            />
-            <button
-              type="submit"
-              className="btn-tactile min-h-[46px] shrink-0 rounded-2xl bg-slate-900 px-5 text-xs font-black text-white hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
-            >
-              {tText(lang, 'Vào Phòng →', 'Join Room →')}
-            </button>
-          </form>
-        </div>
-      </div>
-
-      {/* ===================================================================== */}
-      {/* TAB A: 21 CURATED KAHOOT EXAM DECKS EXPLORER (STAGE 1 -> STAGE 7)     */}
-      {/* ===================================================================== */}
-      {hubTab === 'DECK_PACKS' && (
-        <div className="space-y-5">
-          {/* Stage Filter Bar (0 -> 9.0+) & Skill Filter Pills */}
-          <div className="card-elevated space-y-3.5 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
-                <Sparkles className="h-5 w-5 text-emerald-500" aria-hidden="true" />
-                <span>
-                  {tText(
-                    lang,
-                    'Chọn Chặng Lộ Trình IELTS (0 → 9.0+) & Bộ Đề Thực Chiến',
-                    'Filter Kahoot Exam Packs by IELTS Stage (0 → 9.0+) & Skill',
-                  )}
-                </span>
-              </h2>
-              <span className="text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400">
-                {tText(
-                  lang,
-                  `Hiển thị ${filteredExamDecks.length} bộ đề (${filteredExamDecks.reduce((a, d) => a + d.questionCount, 0)} câu hỏi)`,
-                  `Showing ${filteredExamDecks.length} exam packs (${filteredExamDecks.reduce((a, d) => a + d.questionCount, 0)} questions)`,
-                )}
-              </span>
-            </div>
-
-            {/* 7 Stage Pills */}
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setSelectedStageTab('ALL')}
-                className={`btn-tactile min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-extrabold ${
-                  selectedStageTab === 'ALL'
-                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
-                }`}
-              >
-                {tText(lang, 'Tất cả 7 Chặng (0 → 9.0+)', 'All 7 Stages (0 → 9.0+)')}
-              </button>
-              {STAGE_META.map((st) => (
-                <button
-                  key={st.stageOrder}
-                  type="button"
-                  onClick={() => setSelectedStageTab(st.stageOrder)}
-                  className={`btn-tactile min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-extrabold ${
-                    selectedStageTab === st.stageOrder
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  {tText(lang, st.shortVi, st.shortEn)}
-                </button>
-              ))}
-            </div>
-
-            {/* Skill Sub-Filter */}
-            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                {tText(lang, 'Lọc theo kỹ năng:', 'Filter by skill:')}
-              </span>
-              {(
-                [
-                  { id: 'ALL' as const, vi: 'Mọi kỹ năng', en: 'All Skills', icon: Layers },
-                  { id: 'VOCABULARY' as const, vi: 'Từ vựng', en: 'Vocabulary', icon: BookOpen },
-                  { id: 'GRAMMAR' as const, vi: 'Ngữ pháp', en: 'Grammar', icon: GraduationCap },
-                  { id: 'LISTENING' as const, vi: 'Listening', en: 'Listening', icon: Headphones },
-                  { id: 'WRITING' as const, vi: 'Writing', en: 'Writing', icon: PenTool },
-                ] as const
-              ).map((sk) => {
-                const Icon = sk.icon
-                const active = deckSkillFilter === sk.id
-                return (
-                  <button
-                    key={sk.id}
-                    type="button"
-                    onClick={() => setDeckSkillFilter(sk.id)}
-                    className={`btn-tactile inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold ${
-                      active
-                        ? 'bg-emerald-600 text-white'
-                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{tText(lang, sk.vi, sk.en)}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          {/* 21 Kahoot Exam Packs Grid */}
-          <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredExamDecks.map((deck) => {
-              const stMeta =
-                STAGE_META.find((s) => s.stageOrder === deck.stageOrder) ?? STAGE_META[0]
-              return (
-                <article
-                  key={deck.deckCode}
-                  className="card-elevated-interactive relative flex flex-col justify-between overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
-                >
-                  {/* Top Stage Gradient Accent Bar */}
-                  <div
-                    aria-hidden="true"
-                    className={`absolute top-0 right-0 left-0 h-1.5 bg-gradient-to-r ${stMeta.accentBar}`}
-                  />
-
-                  <div>
-                    <div className="mt-1 flex items-center justify-between gap-2">
-                      <span className={`rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold ${stMeta.badgeCls}`}>
-                        {tText(lang, `Chặng ${deck.stageOrder}`, `Stage ${deck.stageOrder}`)} • Band {deck.bandLevel} ({stMeta.cefr})
-                      </span>
-                      <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono-ipa text-[11px] font-extrabold tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        {deck.questionCount} {tText(lang, 'câu', 'Qs')}
-                      </span>
-                    </div>
-
-                    <h3 className="mt-3 text-base font-extrabold leading-snug text-slate-900 dark:text-white">
-                      {tText(lang, deck.titleVi, deck.titleEn)}
-                    </h3>
-
-                    {/* Included Skills */}
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {deck.skills.map((sk) => {
-                        const m = getSkillBadgeMeta(sk as PvpSkill, lang)
-                        const Icon = m.icon
-                        return (
-                          <span
-                            key={sk}
-                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${m.cls}`}
-                          >
-                            <Icon className="h-3 w-3" aria-hidden="true" />
-                            <span>{m.label}</span>
-                          </span>
-                        )
-                      })}
-                    </div>
-
-                    {/* Included Kahoot Mechanics */}
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {deck.questionTypes.map((qt) => {
-                        const tm = getQuestionTypeMeta(qt as PvpQuestionType, lang)
-                        return (
-                          <span
-                            key={qt}
-                            className="rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
-                          >
-                            {tm.short}
-                          </span>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Action Buttons: Instant AI Rival + 2-Player PIN Room */}
-                  <div className="mt-5 grid grid-cols-12 gap-2 pt-2">
-                    <button
-                      type="button"
-                      disabled={startingMatch}
-                      onClick={() => void launchDeckBattle(deck, true)}
-                      className="btn-tactile col-span-8 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 px-3 py-2.5 text-xs font-black text-white shadow-xs hover:bg-emerald-500 disabled:opacity-55"
-                    >
-                      <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                      <span>{tText(lang, 'Đấu 1v1 AI Rival', 'Battle AI Rival')}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={startingMatch}
-                      onClick={() => void launchDeckBattle(deck, false)}
-                      title={tText(lang, 'Mở phòng mã PIN 2 người cho bộ đề này', 'Host 2-Player PIN Room for this pack')}
-                      className="btn-tactile col-span-4 inline-flex min-h-[44px] items-center justify-center gap-1 rounded-2xl border border-indigo-200 bg-indigo-50 px-2.5 py-2.5 text-xs font-extrabold text-indigo-700 hover:bg-indigo-100 disabled:opacity-55 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
-                    >
-                      <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>PIN</span>
-                    </button>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* ===================================================================== */}
-      {/* TAB B: CUSTOM FREE-MIX BUILDER (4 SKILLS x 7 BANDS x 5 MECHANICS)     */}
-      {/* ===================================================================== */}
-      {hubTab === 'CUSTOM_MIX' && (
-        <div className="card-elevated space-y-6 rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
-              <SlidersHorizontal className="h-5 w-5 text-indigo-500" aria-hidden="true" />
-              <span>
-                {tText(
-                  lang,
-                  'Tự Tạo Đề Đối Kháng Tùy Biến Từ Ngân Hàng 168 Câu Hỏi (0 → 9.0+)',
-                  'Build a Custom 1v1 Duel from the 168-Question IELTS 0 → 9.0+ Bank',
-                )}
-              </span>
-            </h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          {/* Join Friend's PIN Room Card */}
+          <div className="card-elevated rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              {tText(lang, 'Vào Phòng Bạn Bè Bằng Mã PIN', 'Join Friend’s 1v1 PIN Room')}
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               {tText(
                 lang,
-                'Trộn ngẫu nhiên theo đúng kỹ năng, mức Band hoặc chuyên luyện riêng một dạng câu hỏi Kahoot (VD: chỉ luyện Ghép từ thành câu hoặc Điền từ)',
-                'Mix randomly by skill, IELTS band, or isolate a specific Kahoot mechanic (e.g., Sentence Builder or Error Fix)',
+                'Nhập mã PIN 6 chữ số do chủ phòng chia sẻ để vào đấu trực tiếp',
+                'Enter the 6-digit Room PIN shared by the host',
               )}
             </p>
-          </div>
-
-          {/* 5 Skill Cards */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {(
-              [
-                {
-                  id: 'MIXED' as const,
-                  icon: Swords,
-                  vi: 'Tổng hợp 4 Kỹ năng',
-                  en: 'All 4 Skills Mixed',
-                  descVi: 'Từ vựng + Ngữ pháp + Nghe + Viết',
-                  descEn: 'Vocab + Grammar + Listening + Writing',
-                },
-                {
-                  id: 'VOCABULARY' as const,
-                  icon: BookOpen,
-                  vi: 'Chuyên Từ Vựng',
-                  en: 'Vocabulary Focus',
-                  descVi: 'Collocations & Chuỗi Paraphrase',
-                  descEn: 'Collocations & Paraphrasing Chains',
-                },
-                {
-                  id: 'GRAMMAR' as const,
-                  icon: GraduationCap,
-                  vi: 'Chuyên Ngữ Pháp',
-                  en: 'Grammar Focus',
-                  descVi: 'Câu đơn A1 → Đảo ngữ & Phân từ C2',
-                  descEn: 'A1 Clauses → C2 Inversion & Participles',
-                },
-                {
-                  id: 'LISTENING' as const,
-                  icon: Headphones,
-                  vi: 'Chuyên Listening',
-                  en: 'Listening Focus',
-                  descVi: 'Chép chính tả & Bẫy đổi ý Part 1–4',
-                  descEn: 'Dictation & Distractors Part 1–4',
-                },
-                {
-                  id: 'WRITING' as const,
-                  icon: PenTool,
-                  vi: 'Chuyên Writing',
-                  en: 'Writing Focus',
-                  descVi: 'Ghép câu, Task 1 Data & Task 2 Essay',
-                  descEn: 'Sentence Building, Task 1 & Task 2',
-                },
-              ] as const
-            ).map((m) => {
-              const Icon = m.icon
-              const active = skillMode === m.id
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setSkillMode(m.id)}
-                  className={`btn-tactile flex flex-col items-start rounded-2xl border p-4 text-left ${
-                    active
-                      ? 'border-indigo-500 bg-indigo-50/85 ring-2 ring-indigo-500/25 dark:bg-indigo-500/15'
-                      : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60'
-                  }`}
-                >
-                  <Icon
-                    className={`h-5 w-5 ${active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'}`}
-                    aria-hidden="true"
-                  />
-                  <div className="mt-2 text-sm font-extrabold text-slate-900 dark:text-white">
-                    {tText(lang, m.vi, m.en)}
-                  </div>
-                  <div className="mt-0.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-                    {tText(lang, m.descVi, m.descEn)}
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Band, Question Mechanic & Rounds Selectors */}
-          <div className="grid gap-4 md:grid-cols-3">
-            <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                {tText(lang, 'Mức Band IELTS (0 → 9.0+)', 'IELTS Band Pool (0 → 9.0+)')}
-              </label>
-              <select
-                value={bandFilter}
-                onChange={(e) => setBandFilter(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-extrabold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            <form onSubmit={handleJoinPin} className="mt-3 flex gap-2">
+              <input
+                type="text"
+                maxLength={8}
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                placeholder={tText(lang, 'PIN 6 số...', '6-digit PIN')}
+                aria-label={tText(lang, 'Mã PIN phòng đấu', 'Room PIN')}
+                className="min-h-[46px] w-full flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-3 text-center font-hud text-base font-black tracking-[0.18em] tabular-nums text-slate-900 focus:border-cyan-400 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+              <button
+                type="submit"
+                className="btn-neon min-h-[46px] shrink-0 rounded-2xl px-4 text-xs font-black"
               >
-                <option value="ALL">{tText(lang, 'Toàn bộ lộ trình (0 – 9.0+)', 'Entire Roadmap (0 – 9.0+)')}</option>
-                <option value="0-3.5">{tText(lang, 'Chặng 1: Mất gốc / A1 (0 – 3.5)', 'Stage 1: Beginner A1 (0 – 3.5)')}</option>
-                <option value="3.5-4.5">{tText(lang, 'Chặng 2: Sơ cấp / A2 (3.5 – 4.5)', 'Stage 2: Elementary A2 (3.5 – 4.5)')}</option>
-                <option value="4.5-5.5">{tText(lang, 'Chặng 3: Nền tảng / B1 (4.5 – 5.5)', 'Stage 3: Foundation B1 (4.5 – 5.5)')}</option>
-                <option value="6.0-6.5">{tText(lang, 'Chặng 4: Trọng tâm / B2 (6.0 – 6.5)', 'Stage 4: Academic Core B2 (6.0 – 6.5)')}</option>
-                <option value="7.0-7.5">{tText(lang, 'Chặng 5: Nâng cao / C1 (7.0 – 7.5)', 'Stage 5: Advanced C1 (7.0 – 7.5)')}</option>
-                <option value="8.0-8.5">{tText(lang, 'Chặng 6: Phản biện / C1+ (8.0 – 8.5)', 'Stage 6: High-Band C1+ (8.0 – 8.5)')}</option>
-                <option value="9.0+">{tText(lang, 'Chặng 7: Tinh thông / C2 (9.0+)', 'Stage 7: Mastery C2 (9.0+)')}</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                {tText(lang, 'Dạng câu hỏi Kahoot', 'Kahoot Question Mechanic')}
-              </label>
-              <select
-                value={mechanicFilter}
-                onChange={(e) => setMechanicFilter(e.target.value as 'ALL' | PvpQuestionType)}
-                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-extrabold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              >
-                <option value="ALL">{tText(lang, 'Kết hợp đa dạng cả 5 dạng', 'All 5 Mechanics Combined')}</option>
-                <option value="SENTENCE_ORDER">{tText(lang, 'Ghép từ xáo trộn thành câu', 'Sentence Word Builder')}</option>
-                <option value="FILL_BLANK">{tText(lang, 'Điền từ chính xác vào ô trống', 'Gap-Fill Typing')}</option>
-                <option value="WORD_UPGRADE">{tText(lang, 'Sửa lỗi & Nâng cấp từ [...]', 'Error Fix & Word Upgrade')}</option>
-                <option value="MCQ">{tText(lang, 'Trắc nghiệm tốc độ 4 ô', '4-Tile Speed MCQ')}</option>
-                <option value="TRUE_FALSE">{tText(lang, 'Phán đoán Đúng / Sai 2 ô', '2-Tile Speed True / False')}</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                {tText(lang, 'Số lượng câu hỏi mỗi trận', 'Questions per Match')}
-              </label>
-              <select
-                value={totalRounds}
-                onChange={(e) => setTotalRounds(Number(e.target.value))}
-                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-extrabold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              >
-                <option value={6}>{tText(lang, '6 câu (Nhanh gọn)', '6 Rounds (Quick)')}</option>
-                <option value={8}>{tText(lang, '8 câu (Tiêu chuẩn Kahoot)', '8 Rounds (Standard Pack)')}</option>
-                <option value={10}>{tText(lang, '10 câu (Chuyên sâu)', '10 Rounds (Extended)')}</option>
-                <option value={12}>{tText(lang, '12 câu (Marathon Học thuật)', '12 Rounds (Marathon)')}</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Launch Buttons */}
-          <div className="grid gap-3 pt-1 sm:grid-cols-12">
-            <button
-              type="button"
-              disabled={startingMatch}
-              onClick={() => void launchCustomMatch({ vsBot: true })}
-              className="btn-tactile flex min-h-[50px] items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-3.5 text-sm font-black text-white shadow-md hover:from-emerald-500 hover:to-teal-500 disabled:opacity-60 sm:col-span-6"
-            >
-              <Play className="h-4 w-4 shrink-0 fill-current" aria-hidden="true" />
-              <span>
-                {authUser
-                  ? tText(lang, 'Đấu Ngay 1v1 với AI Rival (Tính ELO)', 'Instant 1v1 vs AI Rival (Ranked ELO)')
-                  : tText(lang, 'Đấu Ngay 1v1 với AI Rival (Chơi thử)', 'Play 1v1 vs AI Rival Now (Free Practice)')}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={startingMatch}
-              onClick={() => void launchCustomMatch({ vsBot: false, quickMatchmaking: false })}
-              className="btn-tactile flex min-h-[50px] items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-3.5 text-xs font-black text-white shadow-sm hover:bg-indigo-500 disabled:opacity-60 sm:col-span-3"
-            >
-              <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{tText(lang, 'Tạo Phòng Mã PIN', 'Create PIN Room')}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={startingMatch}
-              onClick={() => void launchCustomMatch({ vsBot: false, quickMatchmaking: true })}
-              className="btn-tactile flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border-2 border-indigo-200 bg-indigo-50 px-4 py-3.5 text-xs font-black text-indigo-700 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 sm:col-span-3"
-            >
-              <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{tText(lang, 'Ghép Trận Nhanh', 'Quick Matchmaking')}</span>
-            </button>
+                {tText(lang, 'Vào →', 'Join →')}
+              </button>
+            </form>
           </div>
         </div>
-      )}
+      </div>
 
       {/* Scoring Formula Info Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/80 px-5 py-3.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-400">
@@ -2582,7 +2755,7 @@ export function PvpArenaView({
       {authUser && history.length > 0 && (
         <div className="card-elevated rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
           <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
-            <History className="h-5 w-5 text-indigo-500" aria-hidden="true" />
+            <History className="h-5 w-5 text-cyan-500" aria-hidden="true" />
             <span>{tText(lang, 'Lịch sử Đấu Trường Kahoot 1v1 Gần Đây', 'Recent 1v1 Kahoot Match History')}</span>
           </h3>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -2624,7 +2797,7 @@ export function PvpArenaView({
                     <div className="font-mono-ipa text-[11px] tabular-nums text-slate-400">PIN: {m.roomPin}</div>
                   </div>
                   <div className="shrink-0 text-right tabular-nums">
-                    <div className="font-mono-ipa text-sm font-black text-slate-900 dark:text-white">
+                    <div className="font-hud text-sm font-black text-slate-900 dark:text-white">
                       {myS} – {opS}
                     </div>
                     {m.status === 'FINISHED' && (
