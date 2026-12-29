@@ -18,6 +18,7 @@ import {
 import { useState } from 'react'
 import { GRAMMAR_LESSONS } from '../data/grammarData'
 import { tText } from '../data/i18n'
+import { KAHOOT_EXAM_DECKS_CATALOG } from '../data/pvpDecksData'
 import { BUILTIN_CARDS, BUILTIN_DECKS } from '../data/vocabData'
 import type {
   AuthUser,
@@ -40,7 +41,7 @@ interface RoadmapViewProps {
   onOpenDeck: (deckId: string) => void
   onOpenGrammar: (lessonId: string) => void
   onOpenGarden: () => void
-  onOpenPvpBand: (bandFilter: string) => void
+  onOpenPvpBand: (bandFilter: string, stageOrder?: number) => void
   onClaimChest: (chestId: string, level: CefrLevel) => void
   onFinishPlacement: (level: CefrLevel, score: number, total: number) => void
 }
@@ -160,13 +161,6 @@ const FALLBACK_STAGES: RoadmapStageDto[] = [
   },
 ]
 
-function mapStageToPvpBand(bandRange: string): string {
-  if (bandRange.includes('9.0') || bandRange.includes('8.0')) return '8.0-9.0+'
-  if (bandRange.includes('7.0')) return '7.0-7.5'
-  if (bandRange.includes('6.0')) return '6.0-6.5'
-  return '4.5-5.5'
-}
-
 export function RoadmapView({
   state,
   authUser,
@@ -199,7 +193,7 @@ export function RoadmapView({
     <div className="space-y-6">
       {/* Hero Daily Dashboard */}
       <div className="grid items-stretch gap-4 lg:grid-cols-12">
-        <div className="card-elevated relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 lg:col-span-8">
+        <div className="card-elevated hero-aurora-mesh relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 lg:col-span-8">
           {/* Subtle Ambient Mesh Glow */}
           <div
             aria-hidden="true"
@@ -232,24 +226,35 @@ export function RoadmapView({
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
                 {tText(
                   lang,
-                  'Kết hợp Flashcard 3D lặp lại ngắt quãng (SRS), chuỗi Paraphrasing phân tầng sắc thái và Đấu trường 1v1 thực chiến Listening – Writing.',
-                  'Combining spaced-repetition 3D flashcards, nuanced paraphrasing chains, and live 1v1 Listening & Writing battles.',
+                  'Kết hợp Flashcard 3D lặp lại ngắt quãng (SRS), 7 chuyên đề Ngữ pháp ứng dụng và 21 Bộ đề Kahoot đối kháng 1v1 toàn diện 4 kỹ năng (Từ vựng • Ngữ pháp • Nghe • Viết).',
+                  'Combining spaced-repetition 3D flashcards, 7 applied grammar modules, and 21 multi-mechanic 1v1 Kahoot Exam Packs across all 4 skills.',
                 )}
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowPlacement(true)}
-              className="btn-tactile inline-flex shrink-0 items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
-            >
-              <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>
-                {state.profile.placementDone
-                  ? tText(lang, 'Đánh giá lại trình độ', 'Retake Placement Test')
-                  : tText(lang, 'Kiểm tra xếp lớp (2 phút)', '2-Min Placement Diagnostic')}
-              </span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPlacement(true)}
+                className="btn-tactile inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+              >
+                <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {state.profile.placementDone
+                    ? tText(lang, 'Đánh giá lại trình độ', 'Retake Placement Test')
+                    : tText(lang, 'Kiểm tra xếp lớp (2 phút)', '2-Min Placement Diagnostic')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenPvpBand('ALL')}
+                className="btn-tactile inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-2xl bg-indigo-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-500"
+              >
+                <Swords className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{tText(lang, 'Kho 21 Đề Kahoot 1v1', '21 Kahoot Exam Packs')}</span>
+              </button>
+            </div>
           </div>
 
           {/* Daily Goal Progress */}
@@ -427,14 +432,20 @@ export function RoadmapView({
                   </div>
                 </div>
 
-                {/* Quick PvP Challenge for this Band */}
+                {/* Quick PvP Kahoot Packs Challenge for this Stage */}
                 <button
                   type="button"
-                  onClick={() => onOpenPvpBand(mapStageToPvpBand(stage.bandRange))}
-                  className="btn-tactile inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+                  onClick={() => onOpenPvpBand(stage.bandRange, stage.stageOrder)}
+                  className="btn-tactile inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 self-start rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold whitespace-nowrap text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
                 >
                   <Swords className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{tText(lang, 'Đấu 1v1 chặng này', '1v1 Arena Practice')}</span>
+                  <span>
+                    {tText(
+                      lang,
+                      `Thử sức ${KAHOOT_EXAM_DECKS_CATALOG.filter((d) => d.stageOrder === stage.stageOrder).length} Đề Kahoot Chặng ${stage.stageOrder}`,
+                      `Battle Stage ${stage.stageOrder} Kahoot Packs`,
+                    )}
+                  </span>
                 </button>
               </div>
 
@@ -461,8 +472,8 @@ export function RoadmapView({
                 </div>
               )}
 
-              {/* Connected Learning Stations (Full 2-Line Readable Titles — Zero Ellipsis Clipping!) */}
-              <div className="mt-5 grid items-stretch gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+              {/* Connected Learning Stations (Vocab Decks + Stage Grammar + Stage Kahoot Packs + Milestone Chest) */}
+              <div className="mt-5 grid items-stretch gap-3.5 sm:grid-cols-2 xl:grid-cols-5">
                 {stageDecks.map((deck, dIdx) => {
                   const deckCards = activeCards.filter((c) => c.deckId === deck.id)
                   const studiedInDeck = deckCards.filter(
@@ -553,6 +564,40 @@ export function RoadmapView({
                     </div>
                   </button>
                 )}
+
+                {/* Dedicated Stage Kahoot Exam Packs Station */}
+                <button
+                  type="button"
+                  onClick={() => onOpenPvpBand(stage.bandRange, stage.stageOrder)}
+                  className="btn-tactile group flex h-full flex-col justify-between rounded-2xl border border-indigo-200/85 bg-indigo-50/55 p-4 text-left hover:border-indigo-400 hover:bg-indigo-50 dark:border-indigo-500/30 dark:bg-indigo-950/25 dark:hover:border-indigo-400"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300">
+                        <Swords className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{tText(lang, 'Đề Kahoot 1v1', 'Kahoot Packs')}</span>
+                      </span>
+                      <span className="rounded-md bg-indigo-600 px-1.5 py-0.5 font-mono-ipa text-[10px] font-black text-white">
+                        24 Qs
+                      </span>
+                    </div>
+                    <div className="mt-1.5 text-sm font-extrabold leading-snug text-slate-900 group-hover:text-indigo-700 dark:text-white dark:group-hover:text-indigo-300">
+                      {tText(
+                        lang,
+                        `3 Bộ Đề Thực Chiến Band ${stage.bandRange}`,
+                        `3 Exam Packs • Band ${stage.bandRange}`,
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-3 pt-2 text-[11px] font-semibold text-indigo-700/85 dark:text-indigo-300/85">
+                    {tText(
+                      lang,
+                      'Từ vựng • Ngữ pháp • Nghe • Ghép câu',
+                      'Vocab • Grammar • Listen • Sentence Order',
+                    )}
+                  </div>
+                </button>
 
                 {/* Milestone Seed Chest */}
                 <button

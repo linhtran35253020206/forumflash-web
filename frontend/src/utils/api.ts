@@ -2,7 +2,11 @@ import type {
   AuthUser,
   CefrLevel,
   LeaderboardEntry,
+  PvpExamDeckSummary,
   PvpMatchView,
+  PvpMode,
+  PvpQuestionType,
+  PvpSkill,
   RoadmapStageDto,
   VocabCard,
   VocabDeck,
@@ -376,18 +380,32 @@ export async function apiUpsertCardProgress(payload: {
 }
 
 // ============================================================================
-// PVP 1v1 ARENA (LISTENING & WRITING)
+// PVP 1v1 KAHOOT ARENA (4 SKILLS x 5 MECHANICS x 21 EXAM DECKS)
 // ============================================================================
-export async function apiGetPvpPracticeQuestions(): Promise<AdminPvpQuestionRaw[]> {
-  return apiFetch('/pvp/practice-questions')
+export async function apiGetPvpExamDecks(): Promise<PvpExamDeckSummary[]> {
+  return apiFetch('/pvp/decks')
+}
+
+export async function apiGetPvpPracticeQuestions(params?: {
+  deckCode?: string | null
+  stageOrder?: number | null
+}): Promise<AdminPvpQuestionRaw[]> {
+  const qs = new URLSearchParams()
+  if (params?.deckCode && params.deckCode !== 'ALL') qs.set('deckCode', params.deckCode)
+  if (params?.stageOrder && params.stageOrder > 0) qs.set('stageOrder', String(params.stageOrder))
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  return apiFetch(`/pvp/practice-questions${suffix}`)
 }
 
 export async function apiCreatePvpMatch(payload: {
-  mode: 'MIXED' | 'LISTENING' | 'WRITING'
+  mode: PvpMode
   bandFilter: string
+  deckCode?: string | null
+  stageOrder?: number | null
+  questionTypeFilter?: string
   totalRounds: number
   vsBot: boolean
-  botTier?: 'BAND_65' | 'BAND_75' | 'BAND_90'
+  botTier?: 'BAND_45' | 'BAND_65' | 'BAND_75' | 'BAND_90'
   quickMatchmaking?: boolean
 }): Promise<PvpMatchView> {
   return apiFetch('/pvp/create', {
@@ -429,6 +447,9 @@ export async function apiGetPvpHistory(): Promise<
     roomPin: string
     status: string
     mode: string
+    bandFilter?: string
+    deckCode?: string | null
+    deckTitle?: string | null
     player1Id: number
     player1Name: string
     player1Avatar: string
@@ -582,8 +603,12 @@ export async function apiAdminDeleteCard(id: number): Promise<void> {
 
 export interface AdminPvpQuestionRaw {
   id?: number
-  skill: 'LISTENING' | 'WRITING'
-  questionType: 'MCQ' | 'FILL_BLANK'
+  stageOrder?: number
+  deckCode?: string
+  deckTitleVi?: string
+  deckTitleEn?: string
+  skill: PvpSkill
+  questionType: PvpQuestionType
   bandLevel: string
   promptVi: string
   questionText: string

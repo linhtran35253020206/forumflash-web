@@ -92,6 +92,7 @@ export function App() {
   const [pendingDeckId, setPendingDeckId] = useState<string | null>(null)
   const [pendingLessonId, setPendingLessonId] = useState<string | null>(null)
   const [pendingPvpBand, setPendingPvpBand] = useState<string | null>(null)
+  const [pendingPvpStage, setPendingPvpStage] = useState<number | null>(null)
 
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | 'forgot' | null>(null)
@@ -609,7 +610,7 @@ export function App() {
     {
       groupLabel: t.navGroups.compete,
       items: [
-        { id: 'pvp', label: t.nav.pvp, icon: Swords, badge: '1v1' },
+        { id: 'pvp', label: t.nav.pvp, icon: Swords, badge: '21 ĐỀ' },
         { id: 'leaderboard', label: t.nav.leaderboard, icon: Trophy },
       ],
     },
@@ -633,7 +634,7 @@ export function App() {
   ]
 
   return (
-    <div className="min-h-screen bg-[#F6F9F8] text-slate-900 transition-colors dark:bg-[#070B14] dark:text-slate-100">
+    <div className="min-h-screen bg-[var(--surface-canvas)] text-slate-900 transition-colors dark:text-slate-100">
       <div className="mx-auto flex max-w-7xl">
         {/* Desktop Sidebar */}
         <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col justify-between overflow-y-auto border-r border-slate-200/80 bg-white/95 p-5 backdrop-blur-md dark:border-slate-800/90 dark:bg-slate-900/95 lg:flex">
@@ -862,8 +863,9 @@ export function App() {
                     setActiveTab('grammar')
                   }}
                   onOpenGarden={() => setActiveTab('garden')}
-                  onOpenPvpBand={(band) => {
+                  onOpenPvpBand={(band, stageOrder) => {
                     setPendingPvpBand(band)
+                    setPendingPvpStage(stageOrder ?? null)
                     setActiveTab('pvp')
                   }}
                   onClaimChest={handleClaimChest}
@@ -903,6 +905,11 @@ export function App() {
                   authUser={authUser}
                   guestName={state.profile.name}
                   initialBandFilter={pendingPvpBand}
+                  initialStageOrder={pendingPvpStage}
+                  onClearInitialFilter={() => {
+                    setPendingPvpBand(null)
+                    setPendingPvpStage(null)
+                  }}
                   onRequireAuth={() => setAuthModalMode('login')}
                   onRefreshUser={() => {
                     void refreshMe()
@@ -960,7 +967,7 @@ export function App() {
       {/* Mobile Bottom Navigation — Strictly 5 Core Tabs with Safe Touch Targets */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white/95 px-1 py-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden"
+        className="safe-bottom-nav fixed right-0 bottom-0 left-0 z-40 grid grid-cols-5 border-t border-slate-200/90 bg-white/95 px-1.5 pt-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden"
       >
         {mobileBottomItems.map((item) => {
           const Icon = item.icon
@@ -970,9 +977,9 @@ export function App() {
               key={item.id}
               type="button"
               onClick={() => setActiveTab(item.id)}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-bold transition ${
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-extrabold transition ${
                 isActive
-                  ? 'text-emerald-600 dark:text-emerald-400'
+                  ? 'bg-emerald-50/90 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >

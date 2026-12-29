@@ -234,11 +234,36 @@ export interface UserState {
   history: StudyLogEntry[]
 }
 
+export type PvpSkill = 'VOCABULARY' | 'GRAMMAR' | 'LISTENING' | 'WRITING'
+export type PvpMode = 'MIXED' | PvpSkill
+export type PvpQuestionType =
+  | 'MCQ'
+  | 'TRUE_FALSE'
+  | 'FILL_BLANK'
+  | 'SENTENCE_ORDER'
+  | 'WORD_UPGRADE'
+
+export interface PvpExamDeckSummary {
+  order: number
+  stageOrder: number
+  bandLevel: string
+  deckCode: string
+  titleVi: string
+  titleEn: string
+  questionCount: number
+  skills: string[]
+  questionTypes: string[]
+}
+
 export interface PvpQuestionView {
   index: number
   id: number
-  skill: 'LISTENING' | 'WRITING'
-  questionType: 'MCQ' | 'FILL_BLANK'
+  stageOrder?: number
+  deckCode?: string
+  deckTitleVi?: string | null
+  deckTitleEn?: string | null
+  skill: PvpSkill
+  questionType: PvpQuestionType
   bandLevel: string
   promptVi: string
   questionText: string
@@ -268,8 +293,10 @@ export interface PvpMatchView {
   id: number
   roomPin: string
   status: 'WAITING' | 'IN_PROGRESS' | 'FINISHED' | 'CANCELLED'
-  mode: 'MIXED' | 'LISTENING' | 'WRITING'
+  mode: PvpMode
   bandFilter: string
+  deckCode?: string | null
+  deckTitle?: string | null
   totalRounds: number
   vsBot: boolean
   isLocalGuestMatch?: boolean

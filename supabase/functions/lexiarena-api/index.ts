@@ -33,12 +33,24 @@ let leaderboardCache: {
   payload: unknown;
 } | null = null;
 
+let pvpQuestionsCache: {
+  expiresAt: number;
+  // deno-lint-ignore no-explicit-any
+  questions: any[];
+  // deno-lint-ignore no-explicit-any
+  decks: any[];
+} | null = null;
+
 function invalidateCatalogCache() {
   catalogCache = null;
 }
 
 function invalidateLeaderboardCache() {
   leaderboardCache = null;
+}
+
+function invalidatePvpCache() {
+  pvpQuestionsCache = null;
 }
 
 // ============================================================================
@@ -210,6 +222,10 @@ function mapCardDto(c: any) {
 function mapPvpQuestionDto(q: any) {
   return {
     id: Number(q.id),
+    stageOrder: Number(q.stage_order || 1),
+    deckCode: q.deck_code || "general",
+    deckTitleVi: q.deck_title_vi || "Đề tổng hợp LexiArena",
+    deckTitleEn: q.deck_title_en || "LexiArena General Pack",
     skill: q.skill,
     questionType: q.question_type,
     bandLevel: q.band_level,
@@ -234,6 +250,8 @@ function mapMatchHistoryDto(m: any) {
     status: m.status,
     mode: m.mode,
     bandFilter: m.band_filter,
+    deckCode: m.deck_code || null,
+    deckTitle: m.deck_title || null,
     totalRounds: m.total_rounds,
     player1Id: Number(m.player1_id),
     player1Name: m.player1_name,
@@ -303,35 +321,111 @@ interface RoundState {
 
 function getBotProfile(tier?: string) {
   switch (tier) {
+    case "BAND_45":
+      return { name: "Mochi Khởi Động (Band 4.5)", avatar: "SPROUT", elo: 980 };
     case "BAND_65":
-      return { name: "Mochi Challenger (Band 6.5)", avatar: "🍡", elo: 1160 };
+      return { name: "Mochi Challenger (Band 6.5)", avatar: "FOX", elo: 1180 };
     case "BAND_90":
-      return { name: "Đại Kiện Tướng LexiArena (Band 9.0)", avatar: "🦅", elo: 1760 };
+      return { name: "Đại Kiện Tướng LexiArena (Band 9.0)", avatar: "EAGLE", elo: 1760 };
     default:
-      return { name: "Học giả Học thuật (Band 7.5)", avatar: "🦉", elo: 1460 };
+      return { name: "Học giả Học thuật (Band 7.5)", avatar: "OWL", elo: 1460 };
   }
 }
 
-function normalizeWord(s: string | null | undefined): string {
+function normalizeAnswer(s: string | null | undefined): string {
   return (s || "")
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, " ");
+    .replace(/[’‘`]/g, "'")
+    .replace(/-/g, " ")
+    .replace(/[^a-z0-9\s']/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 // deno-lint-ignore no-explicit-any
 function checkPvpCorrect(q: any, ans: string): boolean {
-  if (!ans || !ans.trim() || ans === "__TIMEOUT__") return false;
-  if (String(q.questionType).toUpperCase() === "MCQ") {
+  if (!ans || !ans.trim() || ans === "__TIMEOUT__" || ans === "__BOT_MISS__") return false;
+  const qType = String(q.questionType || "").toUpperCase();
+  if (qType === "MCQ" || qType === "TRUE_FALSE") {
     const n = Number(ans.trim());
     return !Number.isNaN(n) && n === Number(q.correctOptionIndex);
   }
-  const normUser = normalizeWord(ans);
+  const normUser = normalizeAnswer(ans);
+  const normUserNoApos = normUser.replace(/'/g, "");
   if (!q.acceptedAnswers) return false;
   return String(q.acceptedAnswers)
     .split("|")
-    .some((cand) => normalizeWord(cand) === normUser);
+    .some((cand) => {
+      const normCand = normalizeAnswer(cand);
+      return normCand === normUser || normCand.replace(/'/g, "") === normUserNoApos;
+    });
+}
+
+async function getPvpBankCached() {
+  if (pvpQuestionsCache && pvpQuestionsCache.expiresAt > Date.now()) {
+    return pvpQuestionsCache;
+  }
+  const { data } = await sb.from("pvp_questions").select("*").order("id", { ascending: true });
+  const questions = (data || []).map(mapPvpQuestionDto);
+
+  // Aggregate Named Kahoot Exam Decks
+  const deckMap = new Map<
+    string,
+    {
+      order: number;
+      stageOrder: number;
+      bandLevel: string;
+      deckCode: string;
+      titleVi: string;
+      titleEn: string;
+      questionCount: number;
+      skillsSet: Set<string>;
+      typesSet: Set<string>;
+    }
+  >();
+
+  for (const q of questions) {
+    const code = q.deckCode || "general";
+    if (!deckMap.has(code)) {
+      deckMap.set(code, {
+        order: deckMap.size + 1,
+        stageOrder: q.stageOrder || 1,
+        bandLevel: q.bandLevel,
+        deckCode: code,
+        titleVi: q.deckTitleVi || code,
+        titleEn: q.deckTitleEn || q.deckTitleVi || code,
+        questionCount: 0,
+        skillsSet: new Set(),
+        typesSet: new Set(),
+      });
+    }
+    const entry = deckMap.get(code)!;
+    entry.questionCount++;
+    entry.skillsSet.add(q.skill);
+    entry.typesSet.add(q.questionType);
+  }
+
+  const decks = Array.from(deckMap.values())
+    .sort((a, b) => a.stageOrder - b.stageOrder || a.order - b.order)
+    .map((d, idx) => ({
+      order: idx + 1,
+      stageOrder: d.stageOrder,
+      bandLevel: d.bandLevel,
+      deckCode: d.deckCode,
+      titleVi: d.titleVi,
+      titleEn: d.titleEn,
+      questionCount: d.questionCount,
+      skills: Array.from(d.skillsSet),
+      questionTypes: Array.from(d.typesSet),
+    }));
+
+  pvpQuestionsCache = {
+    expiresAt: Date.now() + 60_000,
+    questions,
+    decks,
+  };
+  return pvpQuestionsCache;
 }
 
 function countStreakBefore(rounds: RoundState[], idx: number, isP1: boolean): number {
@@ -369,6 +463,10 @@ function buildMatchView(m: any, viewerId: number) {
     const out: Record<string, any> = {
       index: i,
       id: q.id,
+      stageOrder: q.stageOrder || 1,
+      deckCode: q.deckCode || "general",
+      deckTitleVi: q.deckTitleVi || null,
+      deckTitleEn: q.deckTitleEn || null,
       skill: q.skill,
       questionType: q.questionType,
       bandLevel: q.bandLevel,
@@ -394,6 +492,8 @@ function buildMatchView(m: any, viewerId: number) {
     status: m.status,
     mode: m.mode,
     bandFilter: m.band_filter,
+    deckCode: m.deck_code || null,
+    deckTitle: m.deck_title || null,
     totalRounds: m.total_rounds,
     vsBot: Boolean(m.vs_bot),
     viewerRole: isP1 ? "P1" : "P2",
@@ -1060,21 +1160,40 @@ Deno.serve(async (req: Request) => {
     }
 
     // ========================================================================
-    // 5. KAHOOT-STYLE PVP 1v1 ARENA (LISTENING & WRITING)
+    // 5. KAHOOT-STYLE PVP 1v1 ARENA (4 SKILLS x 5 MECHANICS x 21 EXAM DECKS)
     // ========================================================================
-    if (method === "GET" && path === "/api/pvp/practice-questions") {
-      const { data } = await sb.from("pvp_questions").select("*").order("id", { ascending: true });
-      return jsonResp((data || []).map(mapPvpQuestionDto), 200, {
+    if (method === "GET" && path === "/api/pvp/decks") {
+      const bank = await getPvpBankCached();
+      return jsonResp(bank.decks, 200, {
         "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600",
       });
     }
+
+    if (method === "GET" && path === "/api/pvp/practice-questions") {
+      const bank = await getPvpBankCached();
+      const deckFilter = url.searchParams.get("deckCode");
+      const stageFilter = url.searchParams.get("stageOrder");
+      let list = bank.questions;
+      if (deckFilter && deckFilter !== "ALL") {
+        list = list.filter((q) => q.deckCode === deckFilter);
+      } else if (stageFilter && Number(stageFilter) > 0) {
+        list = list.filter((q) => Number(q.stageOrder) === Number(stageFilter));
+      }
+      return jsonResp(list, 200, {
+        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600",
+      });
+    }
+
     if (method === "POST" && path === "/api/pvp/create") {
       const user = await getAuthenticatedUser(req);
       if (!user) return errResp(401, "Vui lòng đăng nhập");
       const b = await req.json();
       const mode = String(b.mode || "MIXED").toUpperCase();
       const bandFilter = String(b.bandFilter || "ALL");
-      const totalRounds = Math.max(4, Math.min(10, Number(b.totalRounds || 6)));
+      const deckCode = b.deckCode ? String(b.deckCode).trim() : null;
+      const stageOrder = b.stageOrder ? Number(b.stageOrder) : null;
+      const questionTypeFilter = b.questionTypeFilter ? String(b.questionTypeFilter).toUpperCase() : "ALL";
+      const totalRounds = Math.max(4, Math.min(16, Number(b.totalRounds || 8)));
       const vsBot = Boolean(b.vsBot);
       const quickQueue = Boolean(b.quickMatchmaking);
 
@@ -1108,19 +1227,54 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      let qQuery = sb.from("pvp_questions").select("*");
-      if (mode === "LISTENING" || mode === "WRITING") {
-        qQuery = qQuery.eq("skill", mode);
+      const bank = await getPvpBankCached();
+      // deno-lint-ignore no-explicit-any
+      let pool: any[] = [...bank.questions];
+      let resolvedDeckTitle: string | null = null;
+
+      if (deckCode && deckCode !== "ALL") {
+        const deckItems = pool.filter((q) => q.deckCode === deckCode);
+        if (deckItems.length > 0) {
+          pool = deckItems;
+          resolvedDeckTitle = deckItems[0].deckTitleVi || deckCode;
+        }
+      } else {
+        if (stageOrder && stageOrder >= 1 && stageOrder <= 7) {
+          const byStage = pool.filter((q) => Number(q.stageOrder) === stageOrder);
+          if (byStage.length >= 4) pool = byStage;
+        } else if (bandFilter !== "ALL") {
+          const byBand = pool.filter((q) => {
+            if (bandFilter === "8.0-9.0+") {
+              return q.bandLevel === "8.0-8.5" || q.bandLevel === "9.0+" || q.bandLevel === "8.0-9.0+";
+            }
+            return q.bandLevel === bandFilter;
+          });
+          if (byBand.length >= 4) pool = byBand;
+        }
+
+        if (["VOCABULARY", "GRAMMAR", "LISTENING", "WRITING"].includes(mode)) {
+          const bySkill = pool.filter((q) => q.skill === mode);
+          if (bySkill.length >= 4) pool = bySkill;
+        }
+
+        if (
+          questionTypeFilter &&
+          questionTypeFilter !== "ALL" &&
+          ["MCQ", "TRUE_FALSE", "FILL_BLANK", "SENTENCE_ORDER", "WORD_UPGRADE"].includes(questionTypeFilter)
+        ) {
+          const byType = pool.filter((q) => q.questionType === questionTypeFilter);
+          if (byType.length >= 4) pool = byType;
+        }
       }
-      const { data: rawPool } = await qQuery;
-      let pool = (rawPool || []).map(mapPvpQuestionDto);
-      if (bandFilter !== "ALL") {
-        const filtered = pool.filter((q) => q.bandLevel === bandFilter);
-        if (filtered.length >= Math.min(4, totalRounds)) pool = filtered;
+
+      // If playing a specific curated Exam Deck, preserve pedagogical progression or shuffle lightly;
+      // for custom mixed battles, shuffle randomly.
+      if (!deckCode || deckCode === "ALL") {
+        pool.sort(() => Math.random() - 0.5);
       }
-      pool.sort(() => Math.random() - 0.5);
-      const selected = pool.slice(0, Math.min(totalRounds, pool.length));
-      if (selected.length === 0) return errResp(400, "Chưa có câu hỏi PvP phù hợp");
+      const targetCount = deckCode && deckCode !== "ALL" ? Math.min(pool.length, Math.max(totalRounds, pool.length)) : Math.min(totalRounds, pool.length);
+      const selected = pool.slice(0, targetCount);
+      if (selected.length === 0) return errResp(400, "Chưa có câu hỏi Kahoot PvP phù hợp");
 
       const pin = String(Math.floor(100000 + Math.random() * 900000));
       const initialRounds: RoundState[] = selected.map((_, i) => ({
@@ -1143,6 +1297,8 @@ Deno.serve(async (req: Request) => {
           status: vsBot ? "IN_PROGRESS" : "WAITING",
           mode,
           band_filter: bandFilter,
+          deck_code: deckCode && deckCode !== "ALL" ? deckCode : null,
+          deck_title: resolvedDeckTitle,
           total_rounds: selected.length,
           matchmaking_open: quickQueue && !vsBot,
           player1_id: user.id,
@@ -1161,7 +1317,7 @@ Deno.serve(async (req: Request) => {
         .select("*")
         .single();
 
-      if (createErr || !created) return errResp(500, createErr?.message || "Lỗi tạo phòng PvP");
+      if (createErr || !created) return errResp(500, createErr?.message || "Lỗi tạo phòng Kahoot PvP");
       return jsonResp(buildMatchView(created, user.id));
     }
 
@@ -1289,19 +1445,22 @@ Deno.serve(async (req: Request) => {
 
       if (match.vs_bot && rs.p2Answer == null) {
         const botElo = Number(match.player2_elo_before || 1460);
-        const acc = botElo >= 1700 ? 0.86 : botElo >= 1400 ? 0.74 : 0.6;
+        const acc = botElo >= 1700 ? 0.87 : botElo >= 1400 ? 0.75 : botElo >= 1100 ? 0.62 : 0.48;
         const botOk = Math.random() < acc;
-        const minMs = botElo >= 1700 ? 3200 : 5200;
-        const maxMs = Math.min(Number(q.timeLimitSec || 20) * 1000 - 1000, botElo >= 1700 ? 9500 : 14500);
+        const minMs = botElo >= 1700 ? 3200 : botElo >= 1400 ? 4800 : 6200;
+        const maxMs = Math.min(Number(q.timeLimitSec || 20) * 1000 - 1000, botElo >= 1700 ? 9500 : 15500);
         const botMs = Math.round(minMs + Math.random() * Math.max(1000, maxMs - minMs));
         let botAns = "0";
-        if (String(q.questionType).toUpperCase() === "MCQ") {
+        const qType = String(q.questionType || "").toUpperCase();
+        if (qType === "MCQ") {
           botAns = botOk
             ? String(q.correctOptionIndex)
             : String((Number(q.correctOptionIndex) + 1 + Math.floor(Math.random() * 3)) % 4);
+        } else if (qType === "TRUE_FALSE") {
+          botAns = botOk ? String(q.correctOptionIndex) : String(1 - Number(q.correctOptionIndex || 0));
         } else {
-          const first = String(q.acceptedAnswers || "word").split("|")[0];
-          botAns = botOk ? first : first.slice(0, -1) || "unknown";
+          const first = String(q.acceptedAnswers || "answer").split("|")[0];
+          botAns = botOk ? first : "__BOT_MISS__";
         }
         const botSt = countStreakBefore(rounds, idx, false);
         rs.p2Answer = botAns;
@@ -1581,7 +1740,11 @@ Deno.serve(async (req: Request) => {
         const { data } = await sb
           .from("pvp_questions")
           .insert({
-            skill: b.skill || "WRITING",
+            stage_order: Number(b.stageOrder || 4),
+            deck_code: b.deckCode || "custom-admin-pack",
+            deck_title_vi: b.deckTitleVi || "Đề bổ sung bởi Hội đồng Học thuật",
+            deck_title_en: b.deckTitleEn || b.deckTitleVi || "Academic Council Custom Pack",
+            skill: b.skill || "VOCABULARY",
             question_type: b.questionType || "MCQ",
             band_level: b.bandLevel || "6.0-6.5",
             prompt_vi: b.promptVi,
@@ -1592,17 +1755,19 @@ Deno.serve(async (req: Request) => {
             accepted_answers: b.acceptedAnswers ?? null,
             hint_vi: b.hintVi ?? null,
             explanation_vi: b.explanationVi || "",
-            time_limit_sec: b.timeLimitSec || 20,
+            time_limit_sec: b.timeLimitSec || 22,
             base_points: b.basePoints || 1000,
           })
           .select("*")
           .single();
+        invalidatePvpCache();
         return jsonResp(mapPvpQuestionDto(data));
       }
 
       const pvpDelMatch = path.match(/^\/api\/admin\/pvp-questions\/(\d+)$/);
       if (method === "DELETE" && pvpDelMatch) {
         await sb.from("pvp_questions").delete().eq("id", Number(pvpDelMatch[1]));
+        invalidatePvpCache();
         return jsonResp({ success: true });
       }
     }

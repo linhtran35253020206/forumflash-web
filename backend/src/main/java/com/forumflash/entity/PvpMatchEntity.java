@@ -22,12 +22,19 @@ public class PvpMatchEntity {
     @Column(nullable = false, length = 20)
     private String status = "WAITING"; // WAITING | IN_PROGRESS | FINISHED | CANCELLED
 
-    @Column(nullable = false, length = 20)
-    private String mode = "MIXED"; // MIXED | LISTENING | WRITING
+    @Column(nullable = false, length = 32)
+    private String mode = "MIXED"; // MIXED | VOCABULARY | GRAMMAR | LISTENING | WRITING
 
     @Nationalized
-    @Column(nullable = false, length = 30)
+    @Column(nullable = false, length = 64)
     private String bandFilter = "ALL";
+
+    @Column(length = 64)
+    private String deckCode;
+
+    @Nationalized
+    @Column(length = 180)
+    private String deckTitle;
 
     @Column(nullable = false)
     private int totalRounds = 6;
@@ -44,7 +51,7 @@ public class PvpMatchEntity {
 
     @Nationalized
     @Column(nullable = false, length = 24)
-    private String player1Avatar = "🍡";
+    private String player1Avatar = "OWL";
 
     @Column(nullable = false)
     private int player1EloBefore = 1000;
@@ -61,7 +68,7 @@ public class PvpMatchEntity {
 
     @Nationalized
     @Column(length = 24)
-    private String player2Avatar = "🤖";
+    private String player2Avatar = "BOT";
 
     @Column(nullable = false)
     private int player2EloBefore = 1000;
@@ -114,6 +121,10 @@ public class PvpMatchEntity {
     public void setMode(String mode) { this.mode = mode; }
     public String getBandFilter() { return bandFilter; }
     public void setBandFilter(String bandFilter) { this.bandFilter = bandFilter; }
+    public String getDeckCode() { return deckCode; }
+    public void setDeckCode(String deckCode) { this.deckCode = deckCode; }
+    public String getDeckTitle() { return deckTitle; }
+    public void setDeckTitle(String deckTitle) { this.deckTitle = deckTitle; }
     public int getTotalRounds() { return totalRounds; }
     public void setTotalRounds(int totalRounds) { this.totalRounds = totalRounds; }
     public boolean isMatchmakingOpen() { return matchmakingOpen; }

@@ -314,10 +314,18 @@ public class AdminController {
 
     @PostMapping("/pvp-questions")
     public PvpQuestionEntity createPvpQuestion(@RequestBody PvpQuestionEntity req) {
-        if (req.getSkill() == null) req.setSkill("WRITING");
+        if (req.getStageOrder() <= 0) req.setStageOrder(4);
+        if (req.getDeckCode() == null || req.getDeckCode().isBlank()) req.setDeckCode("custom-admin-pack");
+        if (req.getDeckTitleVi() == null || req.getDeckTitleVi().isBlank()) {
+            req.setDeckTitleVi("Đề bổ sung bởi Hội đồng Học thuật");
+        }
+        if (req.getDeckTitleEn() == null || req.getDeckTitleEn().isBlank()) {
+            req.setDeckTitleEn(req.getDeckTitleVi());
+        }
+        if (req.getSkill() == null) req.setSkill("VOCABULARY");
         if (req.getQuestionType() == null) req.setQuestionType("MCQ");
         if (req.getBandLevel() == null) req.setBandLevel("6.0-6.5");
-        if (req.getTimeLimitSec() <= 0) req.setTimeLimitSec(20);
+        if (req.getTimeLimitSec() <= 0) req.setTimeLimitSec(22);
         if (req.getBasePoints() <= 0) req.setBasePoints(1000);
         return pvpQuestionRepository.save(req);
     }
@@ -326,6 +334,10 @@ public class AdminController {
     public PvpQuestionEntity updatePvpQuestion(@PathVariable Long id, @RequestBody PvpQuestionEntity req) {
         PvpQuestionEntity q = pvpQuestionRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy câu hỏi PvP"));
+        if (req.getStageOrder() > 0) q.setStageOrder(req.getStageOrder());
+        if (req.getDeckCode() != null) q.setDeckCode(req.getDeckCode());
+        if (req.getDeckTitleVi() != null) q.setDeckTitleVi(req.getDeckTitleVi());
+        if (req.getDeckTitleEn() != null) q.setDeckTitleEn(req.getDeckTitleEn());
         q.setSkill(req.getSkill());
         q.setQuestionType(req.getQuestionType());
         q.setBandLevel(req.getBandLevel());

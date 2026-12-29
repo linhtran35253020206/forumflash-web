@@ -11,15 +11,29 @@ public class PvpQuestionEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 20)
-    private String skill; // LISTENING | WRITING
+    @Column(nullable = false)
+    private int stageOrder = 1; // 1..7 mapping to 0-3.5 .. 9.0+
 
-    @Column(nullable = false, length = 20)
-    private String questionType; // MCQ | FILL_BLANK
+    @Column(nullable = false, length = 64)
+    private String deckCode = "general";
 
     @Nationalized
-    @Column(nullable = false, length = 30)
-    private String bandLevel; // "4.5-5.5", "6.0-6.5", "7.0-7.5", "8.0-9.0+"
+    @Column(length = 180)
+    private String deckTitleVi;
+
+    @Nationalized
+    @Column(length = 180)
+    private String deckTitleEn;
+
+    @Column(nullable = false, length = 32)
+    private String skill; // VOCABULARY | GRAMMAR | LISTENING | WRITING
+
+    @Column(nullable = false, length = 32)
+    private String questionType; // MCQ | TRUE_FALSE | FILL_BLANK | SENTENCE_ORDER | WORD_UPGRADE
+
+    @Nationalized
+    @Column(nullable = false, length = 32)
+    private String bandLevel; // "0-3.5", "3.5-4.5", "4.5-5.5", "6.0-6.5", "7.0-7.5", "8.0-8.5", "9.0+"
 
     @Nationalized
     @Column(nullable = false, length = 400)
@@ -41,8 +55,8 @@ public class PvpQuestionEntity {
     private int correctOptionIndex = -1; // 0..3 for MCQ, -1 for FILL_BLANK
 
     @Nationalized
-    @Column(length = 400)
-    private String acceptedAnswers; // Pipe-separated accepted answers for FILL_BLANK
+    @Column(length = 900)
+    private String acceptedAnswers; // Pipe-separated accepted answers or full assembled sentence
 
     @Nationalized
     @Column(length = 300)
@@ -60,6 +74,14 @@ public class PvpQuestionEntity {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+    public int getStageOrder() { return stageOrder; }
+    public void setStageOrder(int stageOrder) { this.stageOrder = stageOrder; }
+    public String getDeckCode() { return deckCode; }
+    public void setDeckCode(String deckCode) { this.deckCode = deckCode; }
+    public String getDeckTitleVi() { return deckTitleVi; }
+    public void setDeckTitleVi(String deckTitleVi) { this.deckTitleVi = deckTitleVi; }
+    public String getDeckTitleEn() { return deckTitleEn; }
+    public void setDeckTitleEn(String deckTitleEn) { this.deckTitleEn = deckTitleEn; }
     public String getSkill() { return skill; }
     public void setSkill(String skill) { this.skill = skill; }
     public String getQuestionType() { return questionType; }

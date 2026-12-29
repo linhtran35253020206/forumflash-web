@@ -24,7 +24,8 @@ import {
   Users,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { AuthUser, RoadmapStageDto } from '../types'
+import { KAHOOT_EXAM_DECKS_CATALOG } from '../data/pvpDecksData'
+import type { AuthUser, PvpQuestionType, PvpSkill, RoadmapStageDto } from '../types'
 import {
   type AdminOverviewData,
   type AdminPvpQuestionRaw,
@@ -119,10 +120,13 @@ export function AdminView({
   const [cardCollocations, setCardCollocations] = useState('')
   const [cardParaphrase, setCardParaphrase] = useState('')
 
-  // PvP Question Create State
-  const [qSkill, setQSkill] = useState<'LISTENING' | 'WRITING'>('WRITING')
-  const [qType, setQType] = useState<'MCQ' | 'FILL_BLANK'>('FILL_BLANK')
-  const [qBand, setQBand] = useState('7.0-7.5')
+  // PvP Question Create & Filter State (All 4 Skills x 5 Mechanics x 7 Stages / 21 Decks)
+  const [qStageOrder, setQStageOrder] = useState<number>(4)
+  const [qDeckCode, setQDeckCode] = useState<string>('s4-vocab-colloc')
+  const [qDeckTitleVi, setQDeckTitleVi] = useState<string>('Đề 4.1: Academic Collocations Môi trường & Đô thị')
+  const [qSkill, setQSkill] = useState<PvpSkill>('VOCABULARY')
+  const [qType, setQType] = useState<PvpQuestionType>('MCQ')
+  const [qBand, setQBand] = useState('6.0-6.5')
   const [qPromptVi, setQPromptVi] = useState('')
   const [qText, setQText] = useState('')
   const [qAudio, setQAudio] = useState('')
@@ -130,10 +134,13 @@ export function AdminView({
   const [qOpt1, setQOpt1] = useState('')
   const [qOpt2, setQOpt2] = useState('')
   const [qOpt3, setQOpt3] = useState('')
+  const [qChunksRaw, setQChunksRaw] = useState('')
   const [qCorrectIdx, setQCorrectIdx] = useState(0)
   const [qAccepted, setQAccepted] = useState('')
   const [qHint, setQHint] = useState('')
   const [qExplain, setQExplain] = useState('')
+  const [pvpFilterSkill, setPvpFilterSkill] = useState<'ALL' | PvpSkill>('ALL')
+  const [pvpFilterStage, setPvpFilterStage] = useState<number | 'ALL'>('ALL')
 
   const showNotice = (msg: string, isErr = false) => {
     setToast({ msg, isErr })
@@ -368,8 +375,42 @@ export function AdminView({
     e.preventDefault()
     if (!qPromptVi.trim() || !qText.trim()) return
     try {
-      const optionsJson = qType === 'MCQ' ? JSON.stringify([qOpt0, qOpt1, qOpt2, qOpt3]) : null
+      let optionsJson: string | null = null
+      let correctOptionIndex = -1
+      let acceptedAnswers: string | null = null
+      let timeLimitSec = 22
+
+      if (qType === 'MCQ') {
+        optionsJson = JSON.stringify([qOpt0.trim(), qOpt1.trim(), qOpt2.trim(), qOpt3.trim()])
+        correctOptionIndex = qCorrectIdx
+        timeLimitSec = 20
+      } else if (qType === 'TRUE_FALSE') {
+        optionsJson = JSON.stringify(['Đúng (Accurate)', 'Sai (Incorrect)'])
+        correctOptionIndex = qCorrectIdx === 1 ? 1 : 0
+        timeLimitSec = 16
+      } else if (qType === 'SENTENCE_ORDER') {
+        const chunks = qChunksRaw
+          .split('|')
+          .map((c) => c.trim())
+          .filter(Boolean)
+        if (chunks.length < 3) {
+          showNotice('Dạng Ghép câu cần nhập ít nhất 3 cụm từ ngăn cách bởi dấu |', true)
+          return
+        }
+        const scrambled = [...chunks].reverse()
+        optionsJson = JSON.stringify(scrambled)
+        acceptedAnswers = chunks.join(' ')
+        timeLimitSec = 28
+      } else {
+        acceptedAnswers = qAccepted.trim()
+        timeLimitSec = 24
+      }
+
       await apiAdminCreatePvpQuestion({
+        stageOrder: qStageOrder,
+        deckCode: qDeckCode.trim() || 'custom-admin-pack',
+        deckTitleVi: qDeckTitleVi.trim() || 'Đề bổ sung bởi Hội đồng Học thuật',
+        deckTitleEn: qDeckTitleVi.trim() || 'Academic Council Custom Pack',
         skill: qSkill,
         questionType: qType,
         bandLevel: qBand,
@@ -377,21 +418,22 @@ export function AdminView({
         questionText: qText.trim(),
         audioScript: qSkill === 'LISTENING' ? qAudio.trim() || qText.trim() : null,
         optionsJson,
-        correctOptionIndex: qType === 'MCQ' ? qCorrectIdx : -1,
-        acceptedAnswers: qType === 'FILL_BLANK' ? qAccepted.trim() : null,
-        hintVi: qType === 'FILL_BLANK' ? qHint.trim() : null,
+        correctOptionIndex,
+        acceptedAnswers,
+        hintVi: qHint.trim() || null,
         explanationVi: qExplain.trim() || 'Giải thích học thuật bởi hội đồng chuyên môn LexiArena.',
-        timeLimitSec: 20,
-        basePoints: 1000,
+        timeLimitSec,
+        basePoints: qType === 'SENTENCE_ORDER' ? 1100 : 1000,
       })
       setQPromptVi('')
       setQText('')
       setQAudio('')
       setQAccepted('')
+      setQChunksRaw('')
       setQHint('')
       setQExplain('')
       void refreshAdminData()
-      showNotice('Đã thêm câu hỏi Đấu trường 1v1 mới thành công!')
+      showNotice('Đã thêm câu hỏi Kahoot 1v1 mới thành công!')
     } catch (err) {
       showNotice(err instanceof Error ? err.message : 'Không thể thêm câu hỏi PvP', true)
     }
@@ -1241,43 +1283,89 @@ export function AdminView({
         )}
 
         {/* =================================================================== */}
-        {/* 5. PVP 1V1 QUESTION BANK CRUD                                       */}
+        {/* 5. PVP 1V1 KAHOOT QUESTION & 21-DECK BANK CRUD                      */}
         {/* =================================================================== */}
         {section === 'pvp' && (
           <div className="space-y-6">
             <form
               onSubmit={handleCreatePvpQuestion}
-              className="card-elevated space-y-3 rounded-3xl border border-slate-200 bg-white p-6 text-xs dark:border-slate-800 dark:bg-slate-900"
+              className="card-elevated space-y-3.5 rounded-3xl border border-slate-200 bg-white p-6 text-xs dark:border-slate-800 dark:bg-slate-900"
             >
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                Thêm Câu Hỏi Đấu Trường 1v1 Mới (Listening / Writing)
+                Thêm Câu Hỏi Kahoot 1v1 Đa Cơ Chế (4 Kỹ năng • 5 Dạng câu hỏi • Band 0 → 9.0+)
               </h3>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <select
-                  value={qSkill}
-                  onChange={(e) => setQSkill(e.target.value as 'LISTENING' | 'WRITING')}
+                  value={qDeckCode}
+                  onChange={(e) => {
+                    const code = e.target.value
+                    setQDeckCode(code)
+                    const found = KAHOOT_EXAM_DECKS_CATALOG.find((d) => d.deckCode === code)
+                    if (found) {
+                      setQStageOrder(found.stageOrder)
+                      setQBand(found.bandLevel)
+                      setQDeckTitleVi(found.titleVi)
+                    }
+                  }}
                   className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-extrabold dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 >
-                  <option value="LISTENING">LISTENING</option>
-                  <option value="WRITING">WRITING</option>
+                  {KAHOOT_EXAM_DECKS_CATALOG.map((d) => (
+                    <option key={d.deckCode} value={d.deckCode}>
+                      {d.titleVi} ({d.bandLevel})
+                    </option>
+                  ))}
+                  <option value="custom-admin-pack">+ Tạo Bộ Đề Mới Tùy Chỉnh</option>
                 </select>
-                <select
-                  value={qType}
-                  onChange={(e) => setQType(e.target.value as 'MCQ' | 'FILL_BLANK')}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-extrabold dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                >
-                  <option value="FILL_BLANK">Điền từ vào ô trống (FILL_BLANK)</option>
-                  <option value="MCQ">Trắc nghiệm 4 lựa chọn (MCQ)</option>
-                </select>
+
+                <input
+                  type="text"
+                  value={qDeckTitleVi}
+                  onChange={(e) => setQDeckTitleVi(e.target.value)}
+                  placeholder="Tên hiển thị Bộ đề Kahoot..."
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-semibold dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                />
+
                 <select
                   value={qBand}
                   onChange={(e) => setQBand(e.target.value)}
                   className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-extrabold dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 >
-                  <option value="4.5-5.5">Band 4.5 – 5.5</option>
-                  <option value="6.0-6.5">Band 6.0 – 6.5</option>
-                  <option value="7.0-7.5">Band 7.0 – 7.5</option>
-                  <option value="8.0-9.0+">Band 8.0 – 9.0+</option>
+                  <option value="0-3.5">Chặng 1: Band 0 – 3.5 (A1)</option>
+                  <option value="3.5-4.5">Chặng 2: Band 3.5 – 4.5 (A2)</option>
+                  <option value="4.5-5.5">Chặng 3: Band 4.5 – 5.5 (B1)</option>
+                  <option value="6.0-6.5">Chặng 4: Band 6.0 – 6.5 (B2)</option>
+                  <option value="7.0-7.5">Chặng 5: Band 7.0 – 7.5 (C1)</option>
+                  <option value="8.0-8.5">Chặng 6: Band 8.0 – 8.5 (C1+)</option>
+                  <option value="9.0+">Chặng 7: Band 9.0+ (C2)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <select
+                  value={qSkill}
+                  onChange={(e) => setQSkill(e.target.value as PvpSkill)}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-extrabold dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                >
+                  <option value="VOCABULARY">TỪ VỰNG (VOCABULARY)</option>
+                  <option value="GRAMMAR">NGỮ PHÁP (GRAMMAR)</option>
+                  <option value="LISTENING">NGHE (LISTENING)</option>
+                  <option value="WRITING">VIẾT (WRITING)</option>
+                </select>
+
+                <select
+                  value={qType}
+                  onChange={(e) => {
+                    setQType(e.target.value as PvpQuestionType)
+                    setQCorrectIdx(0)
+                  }}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-extrabold dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                >
+                  <option value="MCQ">Trắc nghiệm tốc độ 4 ô (MCQ)</option>
+                  <option value="TRUE_FALSE">Phán đoán Đúng / Sai 2 ô (TRUE_FALSE)</option>
+                  <option value="SENTENCE_ORDER">Ghép các từ thành câu hoàn chỉnh (SENTENCE_ORDER)</option>
+                  <option value="FILL_BLANK">Điền từ chính xác vào ô trống (FILL_BLANK)</option>
+                  <option value="WORD_UPGRADE">Sửa lỗi & Nâng cấp từ trong ngoặc [...] (WORD_UPGRADE)</option>
                 </select>
               </div>
 
@@ -1286,7 +1374,7 @@ export function AdminView({
                 required
                 value={qPromptVi}
                 onChange={(e) => setQPromptVi(e.target.value)}
-                placeholder="Yêu cầu đề bài (VD: Điền động từ C1 mang nghĩa giảm thiểu rủi ro...)"
+                placeholder="Yêu cầu đề bài (VD: Sắp xếp các cụm từ thành câu Đảo ngữ chuẩn Band 9.0...)"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-semibold dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
               <input
@@ -1294,7 +1382,7 @@ export function AdminView({
                 required
                 value={qText}
                 onChange={(e) => setQText(e.target.value)}
-                placeholder="Nội dung câu hỏi (dùng ______ cho chỗ trống cần điền)..."
+                placeholder="Nội dung câu hỏi (dùng ______ cho FILL_BLANK hoặc [từ sai] cho WORD_UPGRADE)..."
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-semibold dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
 
@@ -1308,7 +1396,7 @@ export function AdminView({
                 />
               )}
 
-              {qType === 'MCQ' ? (
+              {qType === 'MCQ' && (
                 <div className="space-y-2">
                   <div className="grid gap-2 sm:grid-cols-2">
                     <input
@@ -1316,7 +1404,7 @@ export function AdminView({
                       required
                       value={qOpt0}
                       onChange={(e) => setQOpt0(e.target.value)}
-                      placeholder="Đáp án A (Ô 0)"
+                      placeholder="Đáp án A (Ô ▲)"
                       className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                     />
                     <input
@@ -1324,7 +1412,7 @@ export function AdminView({
                       required
                       value={qOpt1}
                       onChange={(e) => setQOpt1(e.target.value)}
-                      placeholder="Đáp án B (Ô 1)"
+                      placeholder="Đáp án B (Ô ◆)"
                       className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                     />
                     <input
@@ -1332,7 +1420,7 @@ export function AdminView({
                       required
                       value={qOpt2}
                       onChange={(e) => setQOpt2(e.target.value)}
-                      placeholder="Đáp án C (Ô 2)"
+                      placeholder="Đáp án C (Ô ●)"
                       className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                     />
                     <input
@@ -1340,7 +1428,7 @@ export function AdminView({
                       required
                       value={qOpt3}
                       onChange={(e) => setQOpt3(e.target.value)}
-                      placeholder="Đáp án D (Ô 3)"
+                      placeholder="Đáp án D (Ô ■)"
                       className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                     />
                   </div>
@@ -1355,7 +1443,31 @@ export function AdminView({
                     <option value={3}>Đáp án đúng: Ô D (3)</option>
                   </select>
                 </div>
-              ) : (
+              )}
+
+              {qType === 'TRUE_FALSE' && (
+                <select
+                  value={qCorrectIdx}
+                  onChange={(e) => setQCorrectIdx(Number(e.target.value))}
+                  className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2.5 font-extrabold text-emerald-800 dark:bg-slate-800 dark:text-emerald-300"
+                >
+                  <option value={0}>Đáp án chuẩn: ĐÚNG (Accurate)</option>
+                  <option value={1}>Đáp án chuẩn: SAI (Incorrect)</option>
+                </select>
+              )}
+
+              {qType === 'SENTENCE_ORDER' && (
+                <input
+                  type="text"
+                  required
+                  value={qChunksRaw}
+                  onChange={(e) => setQChunksRaw(e.target.value)}
+                  placeholder="Nhập các cụm từ THEO ĐÚNG THỨ TỰ ngăn cách bởi | (VD: Not only does | early education | foster growth, | but it also narrows gaps.)"
+                  className="w-full rounded-xl border border-indigo-300 bg-indigo-50/50 px-3 py-2.5 font-bold dark:border-indigo-500/40 dark:bg-slate-800 dark:text-white"
+                />
+              )}
+
+              {(qType === 'FILL_BLANK' || qType === 'WORD_UPGRADE') && (
                 <div className="grid gap-2 sm:grid-cols-2">
                   <input
                     type="text"
@@ -1387,46 +1499,96 @@ export function AdminView({
                 type="submit"
                 className="btn-tactile inline-flex items-center gap-2 rounded-2xl bg-indigo-600 px-5 py-2.5 font-extrabold text-white hover:bg-indigo-500"
               >
-                <Plus className="h-4 w-4" /> Lưu Câu Hỏi Vào Ngân Hàng PvP
+                <Plus className="h-4 w-4" /> Lưu Câu Hỏi Vào Ngân Hàng Kahoot
               </button>
             </form>
 
-            <div className="card-elevated space-y-2.5 rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                Ngân hàng Đề PvP 1v1 Hiện Tại ({pvpQuestions.length} câu)
-              </h3>
-              <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
-                {pvpQuestions.map((pq) => (
-                  <div key={pq.id} className="flex items-start justify-between gap-3 py-3 text-xs">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5 font-extrabold">
-                        <span
-                          className={`rounded-md px-2 py-0.5 ${
-                            pq.skill === 'LISTENING'
-                              ? 'bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300'
-                              : 'bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300'
-                          }`}
-                        >
-                          {pq.skill} • {pq.questionType} • Band {pq.bandLevel}
-                        </span>
-                        <span className="text-slate-600 dark:text-slate-300">{pq.promptVi}</span>
+            <div className="card-elevated space-y-3 rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Ngân hàng Đề Kahoot PvP 1v1 ({pvpQuestions.length} câu hỏi trên 21 Bộ đề)
+                </h3>
+
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <select
+                    value={pvpFilterStage}
+                    onChange={(e) =>
+                      setPvpFilterStage(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))
+                    }
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-bold dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  >
+                    <option value="ALL">Tất cả 7 Chặng</option>
+                    {[1, 2, 3, 4, 5, 6, 7].map((st) => (
+                      <option key={st} value={st}>
+                        Chặng {st}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={pvpFilterSkill}
+                    onChange={(e) => setPvpFilterSkill(e.target.value as 'ALL' | PvpSkill)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-bold dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  >
+                    <option value="ALL">Mọi kỹ năng</option>
+                    <option value="VOCABULARY">VOCABULARY</option>
+                    <option value="GRAMMAR">GRAMMAR</option>
+                    <option value="LISTENING">LISTENING</option>
+                    <option value="WRITING">WRITING</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="max-h-[480px] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
+                {pvpQuestions
+                  .filter((pq) =>
+                    pvpFilterStage === 'ALL' ? true : (pq.stageOrder ?? 1) === pvpFilterStage,
+                  )
+                  .filter((pq) =>
+                    pvpFilterSkill === 'ALL' ? true : pq.skill === pvpFilterSkill,
+                  )
+                  .map((pq) => (
+                    <div key={pq.id} className="flex items-start justify-between gap-3 py-3 text-xs">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5 font-extrabold">
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            {pq.deckTitleVi || pq.deckCode || `Chặng ${pq.stageOrder ?? 1}`}
+                          </span>
+                          <span
+                            className={`rounded-md px-2 py-0.5 ${
+                              pq.skill === 'LISTENING'
+                                ? 'bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300'
+                                : pq.skill === 'VOCABULARY'
+                                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                                  : pq.skill === 'GRAMMAR'
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                                    : 'bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300'
+                            }`}
+                          >
+                            {pq.skill} • {pq.questionType} • Band {pq.bandLevel}
+                          </span>
+                        </div>
+                        <div className="mt-1 font-semibold text-slate-500 dark:text-slate-400">
+                          {pq.promptVi}
+                        </div>
+                        <p className="mt-0.5 font-bold text-slate-900 dark:text-white">
+                          {pq.questionText}
+                        </p>
                       </div>
-                      <p className="mt-1 font-bold text-slate-900 dark:text-white">{pq.questionText}</p>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!pq.id) return
+                          await apiAdminDeletePvpQuestion(pq.id)
+                          void refreshAdminData()
+                          showNotice('Đã xóa câu hỏi Kahoot PvP')
+                        }}
+                        className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/15"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!pq.id) return
-                        await apiAdminDeletePvpQuestion(pq.id)
-                        void refreshAdminData()
-                        showNotice('Đã xóa câu hỏi PvP')
-                      }}
-                      className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                ))}
+                  ))}
               </div>
             </div>
           </div>

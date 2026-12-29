@@ -41,11 +41,14 @@ public class PvpController {
     }
 
     public record CreateMatchRequest(
-            String mode, // MIXED | LISTENING | WRITING
-            String bandFilter, // ALL | 4.5-5.5 | 6.0-6.5 | 7.0-7.5 | 8.0-9.0+
+            String mode, // MIXED | VOCABULARY | GRAMMAR | LISTENING | WRITING
+            String bandFilter, // ALL | 0-3.5 | 3.5-4.5 | 4.5-5.5 | 6.0-6.5 | 7.0-7.5 | 8.0-8.5 | 9.0+
+            String deckCode,
+            Integer stageOrder,
+            String questionTypeFilter,
             Integer totalRounds,
             Boolean vsBot,
-            String botTier, // BAND_65 | BAND_75 | BAND_90
+            String botTier, // BAND_45 | BAND_65 | BAND_75 | BAND_90
             Boolean quickMatchmaking
     ) {}
 
@@ -70,8 +73,54 @@ public class PvpController {
         public long p2TimeMs;
     }
 
+    @GetMapping("/decks")
+    public List<Map<String, Object>> listExamDecks() {
+        List<PvpQuestionEntity> all = questionRepository.findAll();
+        all.sort(Comparator.comparing(PvpQuestionEntity::getStageOrder).thenComparing(PvpQuestionEntity::getId));
+
+        Map<String, List<PvpQuestionEntity>> byDeck = new LinkedHashMap<>();
+        for (PvpQuestionEntity q : all) {
+            String code = q.getDeckCode() != null ? q.getDeckCode() : "general";
+            byDeck.computeIfAbsent(code, k -> new ArrayList<>()).add(q);
+        }
+
+        List<Map<String, Object>> out = new ArrayList<>();
+        int idx = 1;
+        for (Map.Entry<String, List<PvpQuestionEntity>> entry : byDeck.entrySet()) {
+            List<PvpQuestionEntity> qs = entry.getValue();
+            PvpQuestionEntity first = qs.get(0);
+            Set<String> skills = new LinkedHashSet<>();
+            Set<String> types = new LinkedHashSet<>();
+            for (PvpQuestionEntity item : qs) {
+                skills.add(item.getSkill());
+                types.add(item.getQuestionType());
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("order", idx++);
+            m.put("stageOrder", first.getStageOrder());
+            m.put("bandLevel", first.getBandLevel());
+            m.put("deckCode", entry.getKey());
+            m.put("titleVi", first.getDeckTitleVi() != null ? first.getDeckTitleVi() : entry.getKey());
+            m.put("titleEn", first.getDeckTitleEn() != null ? first.getDeckTitleEn() : entry.getKey());
+            m.put("questionCount", qs.size());
+            m.put("skills", skills);
+            m.put("questionTypes", types);
+            out.add(m);
+        }
+        return out;
+    }
+
     @GetMapping("/practice-questions")
-    public List<PvpQuestionEntity> practiceQuestions() {
+    public List<PvpQuestionEntity> practiceQuestions(
+            @RequestParam(required = false) String deckCode,
+            @RequestParam(required = false) Integer stageOrder
+    ) {
+        if (deckCode != null && !deckCode.isBlank() && !"ALL".equalsIgnoreCase(deckCode)) {
+            return questionRepository.findByDeckCodeIgnoreCaseOrderByIdAsc(deckCode.trim());
+        }
+        if (stageOrder != null && stageOrder > 0) {
+            return questionRepository.findByStageOrderOrderByIdAsc(stageOrder);
+        }
         return questionRepository.findAll();
     }
 
@@ -85,7 +134,8 @@ public class PvpController {
 
         String mode = req.mode() != null ? req.mode().toUpperCase() : "MIXED";
         String bandFilter = req.bandFilter() != null ? req.bandFilter() : "ALL";
-        int rounds = req.totalRounds() != null ? Math.max(4, Math.min(10, req.totalRounds())) : 6;
+        String deckCode = req.deckCode() != null && !req.deckCode().isBlank() ? req.deckCode().trim() : null;
+        int rounds = req.totalRounds() != null ? Math.max(4, Math.min(16, req.totalRounds())) : 8;
         boolean vsBot = Boolean.TRUE.equals(req.vsBot());
         boolean quickQueue = Boolean.TRUE.equals(req.quickMatchmaking());
 
@@ -106,15 +156,20 @@ public class PvpController {
             }
         }
 
-        List<PvpQuestionEntity> selectedQuestions = selectQuestions(mode, bandFilter, rounds);
+        List<PvpQuestionEntity> selectedQuestions = selectQuestions(
+                mode, bandFilter, deckCode, req.stageOrder(), req.questionTypeFilter(), rounds);
         if (selectedQuestions.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chưa có câu hỏi phù hợp trong ngân hàng PvP");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chưa có câu hỏi phù hợp trong ngân hàng Kahoot PvP");
         }
 
         PvpMatchEntity match = new PvpMatchEntity();
         match.setRoomPin(generateUniquePin());
         match.setMode(mode);
         match.setBandFilter(bandFilter);
+        if (deckCode != null && !"ALL".equalsIgnoreCase(deckCode)) {
+            match.setDeckCode(deckCode);
+            match.setDeckTitle(selectedQuestions.get(0).getDeckTitleVi());
+        }
         match.setTotalRounds(selectedQuestions.size());
         match.setMatchmakingOpen(quickQueue && !vsBot);
         match.setPlayer1Id(user.getId());
@@ -306,19 +361,24 @@ public class PvpController {
         match.setPlayer2Id(0L);
         String tier = botTier != null ? botTier : "BAND_75";
         switch (tier) {
+            case "BAND_45" -> {
+                match.setPlayer2Name("Mochi Khởi Động (Band 4.5)");
+                match.setPlayer2Avatar("SPROUT");
+                match.setPlayer2EloBefore(980);
+            }
             case "BAND_65" -> {
                 match.setPlayer2Name("Mochi Challenger (Band 6.5)");
-                match.setPlayer2Avatar("🍡");
-                match.setPlayer2EloBefore(1160);
+                match.setPlayer2Avatar("FOX");
+                match.setPlayer2EloBefore(1180);
             }
             case "BAND_90" -> {
                 match.setPlayer2Name("Đại Kiện Tướng LexiArena (Band 9.0)");
-                match.setPlayer2Avatar("🦅");
+                match.setPlayer2Avatar("EAGLE");
                 match.setPlayer2EloBefore(1760);
             }
             default -> {
                 match.setPlayer2Name("Học giả Học thuật (Band 7.5)");
-                match.setPlayer2Avatar("🦉");
+                match.setPlayer2Avatar("OWL");
                 match.setPlayer2EloBefore(1460);
             }
         }
@@ -331,11 +391,11 @@ public class PvpController {
             List<RoundAnswerState> rounds,
             int idx
     ) {
-        double accuracyChance = match.getPlayer2EloBefore() >= 1700 ? 0.86
-                : (match.getPlayer2EloBefore() >= 1400 ? 0.74 : 0.60);
+        int elo = match.getPlayer2EloBefore();
+        double accuracyChance = elo >= 1700 ? 0.87 : (elo >= 1400 ? 0.75 : (elo >= 1100 ? 0.62 : 0.48));
         boolean botCorrect = random.nextDouble() < accuracyChance;
-        long minMs = match.getPlayer2EloBefore() >= 1700 ? 3200L : 5200L;
-        long maxMs = Math.min(q.getTimeLimitSec() * 1000L - 1000L, match.getPlayer2EloBefore() >= 1700 ? 9500L : 14500L);
+        long minMs = elo >= 1700 ? 3200L : (elo >= 1400 ? 4800L : 6200L);
+        long maxMs = Math.min(q.getTimeLimitSec() * 1000L - 1000L, elo >= 1700 ? 9500L : 15500L);
         long botTimeMs = minMs + (long) (random.nextDouble() * Math.max(1000L, maxMs - minMs));
 
         String botAns;
@@ -346,9 +406,13 @@ public class PvpController {
                 int wrong = (q.getCorrectOptionIndex() + 1 + random.nextInt(3)) % 4;
                 botAns = String.valueOf(wrong);
             }
+        } else if ("TRUE_FALSE".equalsIgnoreCase(q.getQuestionType())) {
+            botAns = botCorrect
+                    ? String.valueOf(q.getCorrectOptionIndex())
+                    : String.valueOf(1 - Math.max(0, q.getCorrectOptionIndex()));
         } else {
             String firstAccepted = q.getAcceptedAnswers() != null ? q.getAcceptedAnswers().split("\\|")[0] : "";
-            botAns = botCorrect ? firstAccepted : (firstAccepted.length() > 2 ? firstAccepted.substring(0, firstAccepted.length() - 1) : "unknown");
+            botAns = botCorrect ? firstAccepted : "__BOT_MISS__";
         }
 
         int botStreak = countConsecutiveCorrectBefore(rounds, idx, false);
@@ -359,10 +423,11 @@ public class PvpController {
     }
 
     private boolean checkCorrect(PvpQuestionEntity q, String userAnswer) {
-        if (userAnswer == null || userAnswer.isBlank() || "__TIMEOUT__".equals(userAnswer)) {
+        if (userAnswer == null || userAnswer.isBlank()
+                || "__TIMEOUT__".equals(userAnswer) || "__BOT_MISS__".equals(userAnswer)) {
             return false;
         }
-        if ("MCQ".equalsIgnoreCase(q.getQuestionType())) {
+        if ("MCQ".equalsIgnoreCase(q.getQuestionType()) || "TRUE_FALSE".equalsIgnoreCase(q.getQuestionType())) {
             try {
                 return Integer.parseInt(userAnswer.trim()) == q.getCorrectOptionIndex();
             } catch (NumberFormatException e) {
@@ -370,9 +435,11 @@ public class PvpController {
             }
         } else {
             String normalizedUser = normalizeWord(userAnswer);
+            String noAposUser = normalizedUser.replace("'", "");
             if (q.getAcceptedAnswers() == null) return false;
             for (String candidate : q.getAcceptedAnswers().split("\\|")) {
-                if (normalizeWord(candidate).equals(normalizedUser)) {
+                String normCand = normalizeWord(candidate);
+                if (normCand.equals(normalizedUser) || normCand.replace("'", "").equals(noAposUser)) {
                     return true;
                 }
             }
@@ -381,7 +448,15 @@ public class PvpController {
     }
 
     private String normalizeWord(String s) {
-        return s == null ? "" : s.trim().toLowerCase().replaceAll("[^a-z0-9\\s-]", "").replaceAll("\\s+", " ");
+        if (s == null) return "";
+        return s.trim()
+                .toLowerCase()
+                .replace("’", "'")
+                .replace("‘", "'")
+                .replace("-", " ")
+                .replaceAll("[^a-z0-9\\s']", "")
+                .replaceAll("\\s+", " ")
+                .trim();
     }
 
     private int countConsecutiveCorrectBefore(List<RoundAnswerState> rounds, int currentIdx, boolean p1) {
@@ -484,19 +559,51 @@ public class PvpController {
         }
     }
 
-    private List<PvpQuestionEntity> selectQuestions(String mode, String bandFilter, int count) {
-        List<PvpQuestionEntity> pool = "LISTENING".equalsIgnoreCase(mode) || "WRITING".equalsIgnoreCase(mode)
-                ? new ArrayList<>(questionRepository.findBySkillIgnoreCase(mode))
-                : new ArrayList<>(questionRepository.findAll());
-
-        if (bandFilter != null && !"ALL".equalsIgnoreCase(bandFilter)) {
-            List<PvpQuestionEntity> filtered = pool.stream()
-                    .filter(q -> bandFilter.equalsIgnoreCase(q.getBandLevel()))
-                    .toList();
-            if (filtered.size() >= Math.min(4, count)) {
-                pool = new ArrayList<>(filtered);
+    private List<PvpQuestionEntity> selectQuestions(
+            String mode,
+            String bandFilter,
+            String deckCode,
+            Integer stageOrder,
+            String questionTypeFilter,
+            int count
+    ) {
+        if (deckCode != null && !deckCode.isBlank() && !"ALL".equalsIgnoreCase(deckCode)) {
+            List<PvpQuestionEntity> deckItems = questionRepository.findByDeckCodeIgnoreCaseOrderByIdAsc(deckCode);
+            if (!deckItems.isEmpty()) {
+                return deckItems.subList(0, Math.min(Math.max(count, deckItems.size()), deckItems.size()));
             }
         }
+
+        List<PvpQuestionEntity> pool = new ArrayList<>(questionRepository.findAll());
+        if (stageOrder != null && stageOrder >= 1 && stageOrder <= 7) {
+            List<PvpQuestionEntity> byStage = pool.stream().filter(q -> q.getStageOrder() == stageOrder).toList();
+            if (byStage.size() >= 4) pool = new ArrayList<>(byStage);
+        } else if (bandFilter != null && !"ALL".equalsIgnoreCase(bandFilter)) {
+            List<PvpQuestionEntity> byBand = pool.stream().filter(q -> {
+                if ("8.0-9.0+".equalsIgnoreCase(bandFilter)) {
+                    return "8.0-8.5".equalsIgnoreCase(q.getBandLevel())
+                            || "9.0+".equalsIgnoreCase(q.getBandLevel())
+                            || "8.0-9.0+".equalsIgnoreCase(q.getBandLevel());
+                }
+                return bandFilter.equalsIgnoreCase(q.getBandLevel());
+            }).toList();
+            if (byBand.size() >= 4) pool = new ArrayList<>(byBand);
+        }
+
+        if (List.of("VOCABULARY", "GRAMMAR", "LISTENING", "WRITING").contains(mode.toUpperCase())) {
+            List<PvpQuestionEntity> bySkill = pool.stream()
+                    .filter(q -> mode.equalsIgnoreCase(q.getSkill()))
+                    .toList();
+            if (bySkill.size() >= 4) pool = new ArrayList<>(bySkill);
+        }
+
+        if (questionTypeFilter != null && !"ALL".equalsIgnoreCase(questionTypeFilter)) {
+            List<PvpQuestionEntity> byType = pool.stream()
+                    .filter(q -> questionTypeFilter.equalsIgnoreCase(q.getQuestionType()))
+                    .toList();
+            if (byType.size() >= 4) pool = new ArrayList<>(byType);
+        }
+
         Collections.shuffle(pool, random);
         return pool.subList(0, Math.min(count, pool.size()));
     }
@@ -549,6 +656,10 @@ public class PvpController {
             Map<String, Object> qm = new LinkedHashMap<>();
             qm.put("index", i);
             qm.put("id", q.getId());
+            qm.put("stageOrder", q.getStageOrder());
+            qm.put("deckCode", q.getDeckCode());
+            qm.put("deckTitleVi", q.getDeckTitleVi());
+            qm.put("deckTitleEn", q.getDeckTitleEn());
             qm.put("skill", q.getSkill());
             qm.put("questionType", q.getQuestionType());
             qm.put("bandLevel", q.getBandLevel());
@@ -573,6 +684,8 @@ public class PvpController {
         view.put("status", match.getStatus());
         view.put("mode", match.getMode());
         view.put("bandFilter", match.getBandFilter());
+        view.put("deckCode", match.getDeckCode());
+        view.put("deckTitle", match.getDeckTitle());
         view.put("totalRounds", match.getTotalRounds());
         view.put("vsBot", match.isVsBot());
         view.put("viewerRole", isP1 ? "P1" : "P2");

@@ -7,4 +7,6 @@ import java.util.List;
 
 public interface PvpQuestionRepository extends JpaRepository<PvpQuestionEntity, Long> {
     List<PvpQuestionEntity> findBySkillIgnoreCase(String skill);
+    List<PvpQuestionEntity> findByDeckCodeIgnoreCaseOrderByIdAsc(String deckCode);
+    List<PvpQuestionEntity> findByStageOrderOrderByIdAsc(int stageOrder);
 }
