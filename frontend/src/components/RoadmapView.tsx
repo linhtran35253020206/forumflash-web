@@ -4,15 +4,19 @@ import {
   BookOpen,
   CheckCircle2,
   Compass,
+  Cpu,
   Droplets,
   Flame,
   Gift,
+  GitBranch,
   GraduationCap,
+  LayoutList,
   Lightbulb,
   Sparkles,
   Sprout,
   Swords,
   Target,
+  Timer,
   Zap,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -41,9 +45,20 @@ interface RoadmapViewProps {
   onOpenGrammar: (lessonId: string) => void
   onOpenGarden: () => void
   onOpenPvpBand: (bandFilter: string, stageOrder?: number) => void
+  onOpenDailyBlitz?: () => void
   onClaimChest: (chestId: string, level: CefrLevel) => void
   onFinishPlacement: (level: CefrLevel, score: number, total: number) => void
 }
+
+const NEURAL_NODE_COORDS: { x: number; y: number }[] = [
+  { x: 17, y: 86 },
+  { x: 52, y: 74 },
+  { x: 83, y: 61 },
+  { x: 48, y: 49 },
+  { x: 18, y: 36 },
+  { x: 53, y: 23 },
+  { x: 84, y: 12 },
+]
 
 const FALLBACK_STAGES: RoadmapStageDto[] = [
   {
@@ -170,11 +185,13 @@ export function RoadmapView({
   onOpenGrammar,
   onOpenGarden,
   onOpenPvpBand,
+  onOpenDailyBlitz,
   onClaimChest,
   onFinishPlacement,
 }: RoadmapViewProps) {
   const lang = state.settings.language
   const [showPlacement, setShowPlacement] = useState(false)
+  const [viewMode, setViewMode] = useState<'NEURAL_GRAPH' | 'STAGE_LIST'>('NEURAL_GRAPH')
 
   const displayStages = stages.length > 0 ? stages : FALLBACK_STAGES
   const activeDecks = serverDecks.length > 0 ? serverDecks : BUILTIN_DECKS
@@ -187,6 +204,10 @@ export function RoadmapView({
 
   const activeBandLabel = authUser?.currentBand || state.profile.currentBand || '0-3.5'
   const targetBandLabel = authUser?.targetBand || state.profile.targetBand || '7.5'
+
+  const initialFocusStage =
+    displayStages.find((s) => s.bandRange === activeBandLabel)?.stageOrder ?? 1
+  const [selectedNodeOrder, setSelectedNodeOrder] = useState<number>(initialFocusStage)
 
   return (
     <div className="space-y-6">
@@ -345,7 +366,409 @@ export function RoadmapView({
         </div>
       </div>
 
-      {/* 7-Stage IELTS 0 -> 9.0+ Roadmap */}
+      {/* Daily Cyber Blitz 90s Viral Spotlight Strip + View Mode Switcher */}
+      <div className="arena-stadium-mesh hud-corners flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-cyan-400/30 px-5 py-4 text-white shadow-xl">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-400/15 text-amber-300">
+            <Timer className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-hud text-xs font-black tracking-wider text-amber-300 uppercase">
+                DAILY CYBER BLITZ • 90s
+              </span>
+              <span className="rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-extrabold text-cyan-200">
+                {today}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-200">
+              {tText(
+                lang,
+                'Thử thách 7 câu phản xạ IELTS toàn server trong 90 giây mỗi ngày — xuất Thẻ Neon khoe kỷ lục 1-Click!',
+                'Global 7-question 90-second daily IELTS reflex gauntlet — export your shareable Neon Scorecard in 1 click!',
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => (onOpenDailyBlitz ? onOpenDailyBlitz() : onOpenPvpBand('ALL'))}
+            className="btn-neon inline-flex min-h-[42px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-black"
+          >
+            <Zap className="h-4 w-4 fill-current" aria-hidden="true" />
+            <span>{tText(lang, 'Đua Daily Blitz 90s Ngay', 'Play Daily Blitz 90s')}</span>
+          </button>
+
+          <div className="inline-flex rounded-2xl border border-cyan-400/25 bg-[#050a18]/80 p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode('NEURAL_GRAPH')}
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-extrabold transition ${
+                viewMode === 'NEURAL_GRAPH'
+                  ? 'bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/50'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{tText(lang, 'Mạng Nơ-ron', 'Neural Tree')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('STAGE_LIST')}
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-extrabold transition ${
+                viewMode === 'STAGE_LIST'
+                  ? 'bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/50'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <LayoutList className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{tText(lang, 'Danh sách Chặng', 'Stage Matrix')}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ===================================================================== */}
+      {/* SIGNATURE MODE A: INTERACTIVE CYBER NEURAL SKILL TREE                 */}
+      {/* ===================================================================== */}
+      {viewMode === 'NEURAL_GRAPH' &&
+        (() => {
+          const nodeSummaries = displayStages.map((st, idx) => {
+            const cefr = (st.cefrMapping.replace('+', '') as CefrLevel) || 'B1'
+            const stDecks = activeDecks.filter(
+              (d) =>
+                !d.isCustom &&
+                (d.stageId === st.id ||
+                  d.bandRange === st.bandRange ||
+                  (!d.stageId && d.level === cefr)),
+            )
+            const stCards = activeCards.filter((c) => stDecks.some((d) => d.id === c.deckId))
+            const studied = stCards.filter(
+              (c) => state.cardProgress[c.id] && state.cardProgress[c.id].status !== 'new',
+            ).length
+            const gram =
+              GRAMMAR_LESSONS.find((g) => g.stageOrder === st.stageOrder) ??
+              GRAMMAR_LESSONS.find((g) => g.level === cefr)
+            const gramDone = gram ? state.completedGrammar[gram.id] : undefined
+            const pct =
+              stCards.length > 0
+                ? Math.min(100, Math.round(((studied + (gramDone ? 3 : 0)) / (stCards.length + 3)) * 100))
+                : gramDone
+                  ? 100
+                  : 0
+            const coords = NEURAL_NODE_COORDS[idx] ?? { x: 50, y: 50 }
+            return {
+              stage: st,
+              cefr,
+              stDecks,
+              stCards,
+              studied,
+              gram,
+              gramDone,
+              pct,
+              coords,
+            }
+          })
+
+          const activeNode =
+            nodeSummaries.find((n) => n.stage.stageOrder === selectedNodeOrder) ?? nodeSummaries[0]
+          const selStage = activeNode.stage
+          const selChestId = `chest-stage-${selStage.stageOrder}`
+          const selChestClaimed = state.claimedRoadmapChests.includes(selChestId)
+          const selChestReady = activeNode.studied >= 3 || Boolean(activeNode.gramDone)
+
+          return (
+            <div className="grid items-stretch gap-5 lg:grid-cols-12">
+              {/* LEFT 7 COLS: Interactive 7-Node Synaptic Constellation Canvas */}
+              <div className="arena-stadium-mesh hud-corners scanline-overlay relative min-h-[520px] overflow-hidden rounded-3xl border border-cyan-400/25 p-5 text-white shadow-2xl lg:col-span-7">
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/30 bg-[#050a18]/75 px-3 py-1 text-[11px] font-extrabold text-cyan-200">
+                    <Cpu className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+                    <span>
+                      {tText(
+                        lang,
+                        'MẠNG NƠ-RON KỸ NĂNG IELTS (CHẠM VÀO NODE ĐỂ KÍCH HOẠT)',
+                        'IELTS NEURAL SKILL CONSTELLATION (CLICK ANY NODE)',
+                      )}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[11px] text-cyan-300/80">
+                    7 SYNAPTIC NODES • A1 → C2
+                  </span>
+                </div>
+
+                <div className="relative mt-3 h-[440px] w-full">
+                  {/* SVG Synaptic Circuit Connections */}
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    className="pointer-events-none absolute inset-0 h-full w-full"
+                  >
+                    <defs>
+                      <linearGradient id="neural-beam" x1="0%" y1="100%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor="#1de9c6" stopOpacity="0.85" />
+                        <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.85" />
+                        <stop offset="100%" stopColor="#a855f7" stopOpacity="0.9" />
+                      </linearGradient>
+                    </defs>
+
+                    {nodeSummaries.slice(0, -1).map((curr, i) => {
+                      const next = nodeSummaries[i + 1]
+                      const energized =
+                        curr.pct > 0 ||
+                        curr.stage.stageOrder <= selectedNodeOrder ||
+                        curr.stage.bandRange === activeBandLabel
+                      return (
+                        <g key={curr.stage.code}>
+                          <line
+                            x1={curr.coords.x}
+                            y1={curr.coords.y}
+                            x2={next.coords.x}
+                            y2={next.coords.y}
+                            stroke="rgba(148,163,184,0.22)"
+                            strokeWidth="0.9"
+                            strokeDasharray="2 2"
+                          />
+                          {energized && (
+                            <line
+                              x1={curr.coords.x}
+                              y1={curr.coords.y}
+                              x2={next.coords.x}
+                              y2={next.coords.y}
+                              stroke="url(#neural-beam)"
+                              strokeWidth="1.15"
+                            />
+                          )}
+                        </g>
+                      )
+                    })}
+                  </svg>
+
+                  {/* Interactive Neural Nodes */}
+                  {nodeSummaries.map((n) => {
+                    const isSelected = n.stage.stageOrder === selectedNodeOrder
+                    const isFocus = n.stage.bandRange === activeBandLabel
+                    const circumference = 2 * Math.PI * 24
+                    const dashOffset = circumference - (n.pct / 100) * circumference
+
+                    return (
+                      <button
+                        key={n.stage.code}
+                        type="button"
+                        onClick={() => setSelectedNodeOrder(n.stage.stageOrder)}
+                        style={{
+                          left: `${n.coords.x}%`,
+                          top: `${n.coords.y}%`,
+                        }}
+                        className={`group absolute -translate-x-1/2 -translate-y-1/2 text-center transition duration-200 focus:outline-none ${
+                          isSelected ? 'z-20 scale-110' : 'z-10 hover:scale-105'
+                        }`}
+                      >
+                        <div className="relative mx-auto flex h-16 w-16 items-center justify-center">
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 56 56"
+                            className="absolute inset-0 h-full w-full -rotate-90"
+                          >
+                            <circle
+                              cx="28"
+                              cy="28"
+                              r="24"
+                              fill="rgba(5,10,24,0.88)"
+                              stroke={isSelected ? 'rgba(34,211,238,0.5)' : 'rgba(148,163,184,0.25)'}
+                              strokeWidth="3"
+                            />
+                            <circle
+                              cx="28"
+                              cy="28"
+                              r="24"
+                              fill="none"
+                              stroke={n.pct >= 100 ? '#1de9c6' : '#38bdf8'}
+                              strokeWidth="3.5"
+                              strokeLinecap="round"
+                              strokeDasharray={circumference}
+                              strokeDashoffset={dashOffset}
+                            />
+                          </svg>
+
+                          <div
+                            className={`relative flex h-11 w-11 flex-col items-center justify-center rounded-full border transition ${
+                              isSelected
+                                ? 'border-cyan-300 bg-gradient-to-br from-cyan-500 to-purple-600 text-white shadow-[0_0_24px_rgba(34,211,238,0.85)]'
+                                : isFocus
+                                  ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200 shadow-[0_0_16px_rgba(29,233,198,0.45)]'
+                                  : 'border-cyan-400/25 bg-[#0b1533] text-slate-200 group-hover:border-cyan-300'
+                            }`}
+                          >
+                            <span className="font-hud text-xs leading-none font-black">
+                              0{n.stage.stageOrder}
+                            </span>
+                            <span className="mt-0.5 font-mono text-[9px] font-bold opacity-90">
+                              {n.stage.cefrMapping}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div
+                          className={`mt-1 rounded-xl border px-2.5 py-0.5 text-[10px] font-extrabold whitespace-nowrap backdrop-blur-md ${
+                            isSelected
+                              ? 'border-cyan-300/70 bg-cyan-500/25 text-cyan-100 shadow-md'
+                              : 'border-white/15 bg-[#050a18]/85 text-slate-300'
+                          }`}
+                        >
+                          Band {n.stage.bandRange} • {n.pct}%
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* RIGHT 5 COLS: Selected Neural Node Inspector & Module Launchpad */}
+              <div className="card-elevated hud-corners flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 lg:col-span-5">
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5 dark:border-slate-800">
+                    <div>
+                      <div className="font-hud text-[11px] font-black tracking-wider text-cyan-600 uppercase dark:text-cyan-400">
+                        NEURAL NODE 0{selStage.stageOrder} // BAND {selStage.bandRange} ({selStage.cefrMapping})
+                      </div>
+                      <h2 className="mt-1 text-lg font-extrabold leading-snug text-slate-900 dark:text-white">
+                        {tText(lang, selStage.titleVi, selStage.titleEn)}
+                      </h2>
+                    </div>
+                    <span className="font-hud shrink-0 rounded-xl bg-emerald-500/15 px-2.5 py-1 text-xs font-black text-emerald-700 dark:text-emerald-300">
+                      {activeNode.pct}%
+                    </span>
+                  </div>
+
+                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    {tText(lang, selStage.descriptionVi, selStage.descriptionEn)}
+                  </p>
+
+                  {selStage.strategyTipVi && (
+                    <div className="flex items-start gap-2 rounded-2xl border border-amber-300/50 bg-amber-50/70 p-3 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                      <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                      <span className="leading-relaxed">{selStage.strategyTipVi}</span>
+                    </div>
+                  )}
+
+                  {/* Node Connected Vocabulary Modules */}
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-extrabold tracking-wider text-slate-500 uppercase dark:text-slate-400">
+                      {tText(lang, 'Mô-đun Từ Vựng & Ngữ Pháp Của Node Này', 'Connected Node Modules')}
+                    </div>
+
+                    {activeNode.stDecks.map((deck) => {
+                      const dCards = activeCards.filter((c) => c.deckId === deck.id)
+                      const dStudied = dCards.filter(
+                        (c) => state.cardProgress[c.id] && state.cardProgress[c.id].status !== 'new',
+                      ).length
+                      return (
+                        <button
+                          key={deck.id}
+                          type="button"
+                          onClick={() => onOpenDeck(deck.id)}
+                          className="btn-tactile flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-slate-50/80 px-4 py-3 text-left hover:border-emerald-400 dark:border-slate-800 dark:bg-slate-800/60 dark:hover:border-emerald-400/60"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400">
+                              <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>Flashcard 3D SRS</span>
+                            </div>
+                            <div className="mt-0.5 truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                              {tText(lang, deck.titleVi, deck.titleEn)}
+                            </div>
+                          </div>
+                          <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-emerald-600 dark:text-emerald-300">
+                            {dStudied}/{dCards.length}
+                          </span>
+                        </button>
+                      )
+                    })}
+
+                    {activeNode.gram && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenGrammar(activeNode.gram!.id)}
+                        className="btn-tactile flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-slate-50/80 px-4 py-3 text-left hover:border-cyan-400 dark:border-slate-800 dark:bg-slate-800/60 dark:hover:border-cyan-400/60"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-cyan-700 dark:text-cyan-300">
+                            <GraduationCap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>{tText(lang, 'Chuyên đề Ngữ pháp', 'Applied Grammar')}</span>
+                          </div>
+                          <div className="mt-0.5 truncate text-xs font-extrabold text-slate-900 dark:text-white">
+                            {tText(lang, activeNode.gram.titleVi, activeNode.gram.titleEn)}
+                          </div>
+                        </div>
+                        {activeNode.gramDone ? (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                        ) : (
+                          <span className="shrink-0 text-[11px] font-bold text-slate-400">
+                            {activeNode.gram.durationMin}m
+                          </span>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Node Bottom Action Dock: Infinite Duel + Milestone Chest */}
+                <div className="mt-5 grid grid-cols-1 gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-2 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => onOpenPvpBand(selStage.bandRange, selStage.stageOrder)}
+                    className="btn-neon flex min-h-[46px] items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-black"
+                  >
+                    <Swords className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {tText(
+                        lang,
+                        `Đấu Đề Vô Hạn · Node 0${selStage.stageOrder}`,
+                        `Infinite Duel · Node 0${selStage.stageOrder}`,
+                      )}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!selChestReady || selChestClaimed}
+                    onClick={() => {
+                      onClaimChest(selChestId, activeNode.cefr)
+                      try {
+                        void confetti({ particleCount: 55, spread: 60, origin: { y: 0.7 } })
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className={`btn-tactile flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border px-3 py-2.5 text-xs font-extrabold ${
+                      selChestClaimed
+                        ? 'border-emerald-300/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+                        : selChestReady
+                          ? 'border-amber-400 bg-amber-400/20 text-amber-800 dark:text-amber-200'
+                          : 'border-dashed border-slate-300 text-slate-400 dark:border-slate-700'
+                    }`}
+                  >
+                    <Gift className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {selChestClaimed
+                        ? tText(lang, 'Đã nhận Rương Node', 'Chest Claimed')
+                        : selChestReady
+                          ? tText(lang, 'Mở Rương (+35 XP)', 'Claim Chest (+35 XP)')
+                          : tText(lang, 'Học 3 thẻ mở Rương', 'Study 3 cards for Chest')}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )
+        })()}
+
+      {/* 7-Stage IELTS 0 -> 9.0+ Full Matrix View */}
+      {viewMode === 'STAGE_LIST' && (
       <div className="space-y-5">
         {displayStages.map((stage) => {
           const cefr = (stage.cefrMapping.replace('+', '') as CefrLevel) || 'B1'
@@ -656,6 +1079,7 @@ export function RoadmapView({
           )
         })}
       </div>
+      )}
 
       {showPlacement && (
         <PlacementModal

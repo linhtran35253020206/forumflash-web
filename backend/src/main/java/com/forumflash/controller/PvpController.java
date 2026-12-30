@@ -130,7 +130,7 @@ public class PvpController {
 
     private int clampRoundsToAllowed(Integer raw) {
         if (raw == null) return 10;
-        int[] allowed = {10, 15, 30, 50};
+        int[] allowed = {7, 10, 15, 30, 50};
         int best = 10;
         int bestDiff = Integer.MAX_VALUE;
         for (int candidate : allowed) {

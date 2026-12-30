@@ -10,6 +10,7 @@ import {
   Copy,
   Cpu,
   Dices,
+  Download,
   Eraser,
   Flame,
   GraduationCap,
@@ -18,6 +19,7 @@ import {
   KeyRound,
   Layers,
   Lightbulb,
+  Link2,
   Music,
   PenTool,
   Play,
@@ -25,6 +27,7 @@ import {
   RefreshCw,
   RotateCcw,
   Send,
+  Share2,
   Shield,
   SlidersHorizontal,
   Sparkles,
@@ -71,6 +74,18 @@ import {
   pickBattleTrack,
   saveMusicPrefs,
 } from '../utils/battleMusic'
+import {
+  type DailyBlitzRecord,
+  type IncomingChallengePayload,
+  buildBlitzEmojiGrid,
+  buildChallengeLink,
+  buildViralShareText,
+  computeReflexBandBadge,
+  downloadNeonScoreCardPng,
+  getTodayBlitzSeed,
+  loadTodayBlitzRecord,
+  saveTodayBlitzRecord,
+} from '../utils/shareCard'
 import { speakText } from '../utils/speech'
 import { AvatarBadge } from './BrandIcons'
 
@@ -82,6 +97,10 @@ interface PvpArenaViewProps {
   learnedScope?: LearnedScope
   initialBandFilter?: string | null
   initialStageOrder?: number | null
+  autoStartDailyBlitz?: boolean
+  incomingChallenge?: IncomingChallengePayload | null
+  onClearDailyBlitz?: () => void
+  onClearChallenge?: () => void
   onClearInitialFilter?: () => void
   onRequireAuth: () => void
   onRefreshUser: () => void
@@ -506,12 +525,25 @@ export function PvpArenaView({
   learnedScope,
   initialBandFilter,
   initialStageOrder,
+  autoStartDailyBlitz,
+  incomingChallenge,
+  onClearDailyBlitz,
+  onClearChallenge,
   onClearInitialFilter,
   onRequireAuth,
   onRefreshUser,
 }: PvpArenaViewProps) {
   const learnedMaxStage = Math.max(1, Math.min(7, learnedScope?.maxStage ?? 1))
   const learnedFocusWords = learnedScope?.focusWords ?? []
+  const todayBlitzMeta = useMemo(() => getTodayBlitzSeed(), [])
+  const [todayBlitzRecord, setTodayBlitzRecord] = useState<DailyBlitzRecord | null>(() =>
+    loadTodayBlitzRecord(getTodayBlitzSeed().dateKey),
+  )
+  const [blitzTimeLeft, setBlitzTimeLeft] = useState<number>(90)
+  const blitzStartRef = useRef<number>(Date.now())
+  const savedBlitzMatchRef = useRef<number | null>(null)
+  const [copiedViralLink, setCopiedViralLink] = useState<boolean>(false)
+  const [copiedViralText, setCopiedViralText] = useState<boolean>(false)
 
   // Infinite Forge Configuration
   const [scopeChoice, setScopeChoice] = useState<ForgeScopeChoice>(() => {
@@ -740,11 +772,25 @@ export function PvpArenaView({
             ? calcLocalPoints(currentQuestion.basePoints, currentQuestion.timeLimitSec, botMs, botStreak)
             : 0
 
-          const p1S = roundsCopy.reduce((a, r) => a + r.p1Points, 0)
-          const p2S = roundsCopy.reduce((a, r) => a + r.p2Points, 0)
+          let p1S = roundsCopy.reduce((a, r) => a + r.p1Points, 0)
+          const p2S = activeMatch.challengeTarget
+            ? Math.round(
+                (activeMatch.challengeTarget.targetScore *
+                  roundsCopy.filter((r) => r.p1Answer !== null).length) /
+                  Math.max(1, activeMatch.totalRounds),
+              )
+            : roundsCopy.reduce((a, r) => a + r.p2Points, 0)
           const p1C = roundsCopy.filter((r) => r.p1Correct).length
           const p2C = roundsCopy.filter((r) => r.p2Correct).length
           const allDone = roundsCopy.every((r) => r.p1Answer !== null && r.p2Answer !== null)
+
+          if (allDone && activeMatch.isDailyBlitz) {
+            const remainSec = Math.max(
+              0,
+              90 - Math.floor((Date.now() - blitzStartRef.current) / 1000),
+            )
+            p1S += remainSec * 35
+          }
 
           setActiveMatch({
             ...activeMatch,
@@ -757,6 +803,14 @@ export function PvpArenaView({
             winnerUserId: allDone ? (p1S > p2S ? 1 : p2S > p1S ? 0 : null) : null,
             rounds: roundsCopy,
           })
+
+          if (!allDone && activeMatch.isDailyBlitz) {
+            window.setTimeout(() => {
+              setCurrentRoundIdx((prev) =>
+                prev === currentRoundIdx ? Math.min(activeMatch.totalRounds - 1, prev + 1) : prev,
+              )
+            }, 680)
+          }
           return
         }
 
@@ -895,9 +949,31 @@ export function PvpArenaView({
     return () => window.clearInterval(iv)
   }, [activeMatch, currentQuestion, myAnswer, handleLockAnswer])
 
-  // Victory Confetti on Match Finish
+  // Victory Confetti & Daily Blitz Record Persistence on Match Finish
   useEffect(() => {
     if (!activeMatch || activeMatch.status !== 'FINISHED') return
+    if (activeMatch.isDailyBlitz && savedBlitzMatchRef.current !== activeMatch.id) {
+      savedBlitzMatchRef.current = activeMatch.id
+      const myFinal = isP1 ? activeMatch.player1Score : activeMatch.player2Score
+      const myCorr = isP1 ? activeMatch.player1Correct : activeMatch.player2Correct
+      const acc = Math.round((myCorr / Math.max(1, activeMatch.totalRounds)) * 100)
+      const avgMs =
+        activeMatch.rounds.reduce((a, r) => a + (isP1 ? r.p1TimeMs : r.p2TimeMs), 0) /
+        Math.max(1, activeMatch.totalRounds)
+      const saved = saveTodayBlitzRecord({
+        dateKey: todayBlitzMeta.dateKey,
+        seed: todayBlitzMeta.seed,
+        bestScore: myFinal,
+        correctCount: myCorr,
+        totalRounds: activeMatch.totalRounds,
+        secondsLeft: blitzTimeLeft,
+        emojiGrid: buildBlitzEmojiGrid(activeMatch.rounds, Boolean(isP1)),
+        reflexBadge: computeReflexBandBadge(acc, avgMs),
+        attempts: 1,
+      })
+      setTodayBlitzRecord(saved)
+    }
+
     if (celebratedMatchRef.current === activeMatch.id) return
     celebratedMatchRef.current = activeMatch.id
     const myFinal = isP1 ? activeMatch.player1Score : activeMatch.player2Score
@@ -905,7 +981,44 @@ export function PvpArenaView({
     if (myFinal > oppFinal) {
       void confetti({ particleCount: 95, spread: 78, origin: { y: 0.6 } })
     }
-  }, [activeMatch, isP1])
+  }, [activeMatch, blitzTimeLeft, isP1, todayBlitzMeta.dateKey, todayBlitzMeta.seed])
+
+  // Global 90-Second Master Clock for Daily Cyber Blitz
+  useEffect(() => {
+    if (!activeMatch || activeMatch.status !== 'IN_PROGRESS' || !activeMatch.isDailyBlitz) return
+    const iv = window.setInterval(() => {
+      const elapsedSec = Math.floor((Date.now() - blitzStartRef.current) / 1000)
+      const remain = Math.max(0, 90 - elapsedSec)
+      setBlitzTimeLeft(remain)
+      if (remain <= 0) {
+        window.clearInterval(iv)
+        setActiveMatch((prev) => {
+          if (!prev || prev.status !== 'IN_PROGRESS') return prev
+          const completedRounds = prev.rounds.map((r) =>
+            r.p1Answer !== null
+              ? r
+              : {
+                  ...r,
+                  p1Answer: '__TIMEOUT__',
+                  p1Correct: false,
+                  p1Points: 0,
+                  p1TimeMs: 15000,
+                  p2Answer: '__BOT_MISS__',
+                  p2Correct: false,
+                  p2Points: 0,
+                  p2TimeMs: 15000,
+                },
+          )
+          return {
+            ...prev,
+            status: 'FINISHED',
+            rounds: completedRounds,
+          }
+        })
+      }
+    }, 250)
+    return () => window.clearInterval(iv)
+  }, [activeMatch?.id, activeMatch?.status, activeMatch?.isDailyBlitz])
 
   // Escalate Battle Music intensity during final 5 seconds of a live round
   useEffect(() => {
@@ -1140,6 +1253,181 @@ export function PvpArenaView({
     const running = battleMusic.start(trackId)
     setMusicSuspended(!running)
   }
+
+  const launchDailyBlitz = useCallback(async () => {
+    setStartingMatch(true)
+    setErrorMsg(null)
+    const blitzSeed = todayBlitzMeta.seed
+    try {
+      let questions: PvpQuestionView[] = []
+      try {
+        const forged = await apiForgePvpQuestions({
+          seed: blitzSeed,
+          count: 7,
+          scopeStage: null,
+          maxStage: 6,
+          mode: 'MIXED',
+          questionTypeFilter: 'ALL',
+          focusWords: learnedFocusWords,
+        })
+        questions = (forged.questions || []).slice(0, 7).map((q, idx) => ({
+          ...q,
+          index: idx,
+        }))
+      } catch {
+        questions = buildOfflineFallbackQuestions(7, blitzSeed)
+      }
+      if (questions.length === 0) {
+        questions = buildOfflineFallbackQuestions(7, blitzSeed)
+      }
+
+      const rounds: PvpRoundState[] = questions.map((_, idx) => ({
+        roundIndex: idx,
+        p1Answer: null,
+        p1Correct: null,
+        p1Points: 0,
+        p1TimeMs: 0,
+        p2Answer: null,
+        p2Correct: null,
+        p2Points: 0,
+        p2TimeMs: 0,
+      }))
+
+      setMusicTrackPref('OVERDRIVE')
+      setActiveTrack('OVERDRIVE')
+      blitzStartRef.current = Date.now()
+      setBlitzTimeLeft(90)
+      setLastPlayedSeed(blitzSeed)
+      setCurrentRoundIdx(0)
+      setActiveMatch({
+        id: Date.now(),
+        roomPin: 'BLITZ90',
+        status: 'IN_PROGRESS',
+        mode: 'MIXED',
+        bandFilter: 'DAILY_BLITZ',
+        deckCode: blitzSeed,
+        deckTitle: `⚡ DAILY CYBER BLITZ 90s · ${todayBlitzMeta.dateKey} · 7 ${tText(lang, 'câu', 'Qs')}`,
+        totalRounds: questions.length,
+        vsBot: true,
+        isLocalGuestMatch: true,
+        isDailyBlitz: true,
+        viewerRole: 'P1',
+        player1Id: authUser?.id ?? 1,
+        player1Name:
+          authUser?.fullName || guestName || tText(lang, 'Chiến binh Cyber', 'Cyber Challenger'),
+        player1Avatar: authUser?.avatarEmoji || 'OWL',
+        player1EloBefore: authUser?.eloRating ?? 1000,
+        player1Score: 0,
+        player1Correct: 0,
+        player1EloDelta: 0,
+        player2Id: 0,
+        player2Name: tText(lang, 'Chuẩn Phản Xạ Band 8.0', 'Band 8.0 Reflex Benchmark'),
+        player2Avatar: 'EAGLE',
+        player2EloBefore: 1520,
+        player2Score: 0,
+        player2Correct: 0,
+        player2EloDelta: 0,
+        winnerUserId: null,
+        questions,
+        rounds,
+      })
+    } finally {
+      setStartingMatch(false)
+    }
+  }, [authUser, guestName, lang, learnedFocusWords, todayBlitzMeta.dateKey, todayBlitzMeta.seed])
+
+  const acceptIncomingChallenge = async (ch: IncomingChallengePayload) => {
+    setStartingMatch(true)
+    setErrorMsg(null)
+    try {
+      let questions: PvpQuestionView[] = []
+      try {
+        const forged = await apiForgePvpQuestions({
+          seed: ch.seed,
+          count: ch.count,
+          scopeStage: ch.stage,
+          maxStage: ch.stage ?? 7,
+          mode: ch.mode,
+          questionTypeFilter: 'ALL',
+          focusWords: [],
+        })
+        questions = (forged.questions || []).map((q, idx) => ({
+          ...q,
+          index: idx,
+        }))
+      } catch {
+        questions = buildOfflineFallbackQuestions(ch.count, ch.seed)
+      }
+      if (questions.length === 0) {
+        questions = buildOfflineFallbackQuestions(ch.count, ch.seed)
+      }
+
+      const rounds: PvpRoundState[] = questions.map((_, idx) => ({
+        roundIndex: idx,
+        p1Answer: null,
+        p1Correct: null,
+        p1Points: 0,
+        p1TimeMs: 0,
+        p2Answer: null,
+        p2Correct: null,
+        p2Points: 0,
+        p2TimeMs: 0,
+      }))
+
+      if (ch.isBlitz) {
+        blitzStartRef.current = Date.now()
+        setBlitzTimeLeft(90)
+      }
+      setLastPlayedSeed(ch.seed)
+      setCurrentRoundIdx(0)
+      onClearChallenge?.()
+      setActiveMatch({
+        id: Date.now(),
+        roomPin: 'DUEL',
+        status: 'IN_PROGRESS',
+        mode: ch.mode,
+        bandFilter: ch.stage ? `STAGE_${ch.stage}` : 'CHALLENGE',
+        deckCode: ch.seed,
+        deckTitle: `⚔️ ${tText(lang, 'Thách đấu từ', 'Challenge by')} ${ch.challengerName} · ${ch.seed}`,
+        totalRounds: questions.length,
+        vsBot: true,
+        isLocalGuestMatch: true,
+        isDailyBlitz: Boolean(ch.isBlitz),
+        challengeTarget: {
+          challengerName: ch.challengerName,
+          targetScore: ch.targetScore,
+        },
+        viewerRole: 'P1',
+        player1Id: authUser?.id ?? 1,
+        player1Name:
+          authUser?.fullName || guestName || tText(lang, 'Người thách đấu', 'Challenger'),
+        player1Avatar: authUser?.avatarEmoji || 'FOX',
+        player1EloBefore: authUser?.eloRating ?? 1000,
+        player1Score: 0,
+        player1Correct: 0,
+        player1EloDelta: 0,
+        player2Id: 0,
+        player2Name: `${ch.challengerName} (Ghost)`,
+        player2Avatar: 'EAGLE',
+        player2EloBefore: 1500,
+        player2Score: 0,
+        player2Correct: 0,
+        player2EloDelta: 0,
+        winnerUserId: null,
+        questions,
+        rounds,
+      })
+    } finally {
+      setStartingMatch(false)
+    }
+  }
+
+  useEffect(() => {
+    if (autoStartDailyBlitz) {
+      onClearDailyBlitz?.()
+      void launchDailyBlitz()
+    }
+  }, [autoStartDailyBlitz, launchDailyBlitz, onClearDailyBlitz])
 
   const handleToggleHubPreview = (trackId: BattleTrackId) => {
     if (hubPreviewTrack === trackId) {
@@ -1384,16 +1672,28 @@ export function PvpArenaView({
           </div>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              disabled={startingMatch}
-              onClick={() => void launchForgeMatch({ vsBot: true, overrideSeed: generateRandomSeed() })}
-              className="btn-tactile inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-amber-400 px-5 py-3 text-xs font-black text-slate-950 shadow-md hover:bg-amber-300 disabled:opacity-60"
-            >
-              <Dices className="h-4 w-4" aria-hidden="true" />
-              <span>{tText(lang, 'Đấu Đề Mới Cùng Cấu Hình', 'New Seed • Same Setup')}</span>
-            </button>
-            {replaySameSeed && (
+            {activeMatch.isDailyBlitz ? (
+              <button
+                type="button"
+                disabled={startingMatch}
+                onClick={() => void launchDailyBlitz()}
+                className="btn-tactile inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-amber-400 px-5 py-3 text-xs font-black text-slate-950 shadow-md hover:bg-amber-300 disabled:opacity-60"
+              >
+                <Zap className="h-4 w-4 fill-current" aria-hidden="true" />
+                <span>{tText(lang, 'Đua lại Daily Blitz 90s (Phá kỷ lục cá nhân)', 'Replay Daily Blitz 90s')}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={startingMatch}
+                onClick={() => void launchForgeMatch({ vsBot: true, overrideSeed: generateRandomSeed() })}
+                className="btn-tactile inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-amber-400 px-5 py-3 text-xs font-black text-slate-950 shadow-md hover:bg-amber-300 disabled:opacity-60"
+              >
+                <Dices className="h-4 w-4" aria-hidden="true" />
+                <span>{tText(lang, 'Đấu Đề Mới Cùng Cấu Hình', 'New Seed • Same Setup')}</span>
+              </button>
+            )}
+            {replaySameSeed && !activeMatch.isDailyBlitz && (
               <button
                 type="button"
                 disabled={startingMatch}
@@ -1427,6 +1727,147 @@ export function PvpArenaView({
             )}
           </div>
         </div>
+
+        {/* ================================================================= */}
+        {/* VIRAL 1-CLICK CHALLENGE LINK & SHAREABLE NEON SCORECARD DOCK      */}
+        {/* ================================================================= */}
+        {(() => {
+          const shareSeed = activeMatch.deckCode || replaySameSeed || todayBlitzMeta.seed
+          const myDisplayName =
+            (isP1 ? activeMatch.player1Name : activeMatch.player2Name) || 'Cyber Scholar'
+          const avgMs =
+            activeMatch.rounds.reduce((a, r) => a + (isP1 ? r.p1TimeMs : r.p2TimeMs), 0) /
+            Math.max(1, activeMatch.totalRounds)
+          const reflexBadge = computeReflexBandBadge(accuracyPct, avgMs)
+          const emojiGrid = buildBlitzEmojiGrid(activeMatch.rounds, Boolean(isP1))
+          const validCount = ([7, 10, 15, 30, 50].includes(activeMatch.totalRounds)
+            ? activeMatch.totalRounds
+            : 10) as 7 | 10 | 15 | 30 | 50
+          const challengeUrl = buildChallengeLink({
+            seed: shareSeed,
+            targetScore: myFinalScore,
+            challengerName: myDisplayName,
+            count: validCount,
+            mode: activeMatch.mode,
+            stage: scopeChoice === 'LEARNED' ? null : scopeChoice,
+            isBlitz: activeMatch.isDailyBlitz,
+          })
+          const viralText = buildViralShareText({
+            lang,
+            playerName: myDisplayName,
+            seed: shareSeed,
+            score: myFinalScore,
+            correctCount: myCorrectCount,
+            totalRounds: activeMatch.totalRounds,
+            peakCombo,
+            emojiGrid,
+            reflexBadge,
+            challengeUrl,
+            isBlitz: activeMatch.isDailyBlitz,
+          })
+
+          return (
+            <div className="arena-stadium-mesh hud-corners rounded-3xl border border-cyan-400/30 p-6 text-white shadow-xl">
+              {activeMatch.challengeTarget && (
+                <div
+                  className={`mb-4 rounded-2xl border px-4 py-3 text-xs font-extrabold ${
+                    myFinalScore > activeMatch.challengeTarget.targetScore
+                      ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                      : 'border-amber-400/50 bg-amber-500/20 text-amber-200'
+                  }`}
+                >
+                  {myFinalScore > activeMatch.challengeTarget.targetScore
+                    ? tText(
+                        lang,
+                        `🔥 PHÁ KỶ LỤC THÀNH CÔNG! Bạn vượt qua mốc ${activeMatch.challengeTarget.targetScore.toLocaleString()} PTS của ${activeMatch.challengeTarget.challengerName}!`,
+                        `🔥 RECORD SHATTERED! You beat ${activeMatch.challengeTarget.challengerName}'s ${activeMatch.challengeTarget.targetScore.toLocaleString()} PTS!`,
+                      )
+                    : tText(
+                        lang,
+                        `⚡ Kỷ lục của ${activeMatch.challengeTarget.challengerName} là ${activeMatch.challengeTarget.targetScore.toLocaleString()} PTS — Bấm đấu lại đề trên để phục thù!`,
+                        `⚡ ${activeMatch.challengeTarget.challengerName}'s target was ${activeMatch.challengeTarget.targetScore.toLocaleString()} PTS — Rematch to beat it!`,
+                      )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-0.5 font-hud text-[10px] font-extrabold text-cyan-200 uppercase">
+                    <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{reflexBadge}</span>
+                  </div>
+                  <h3 className="mt-1.5 text-base font-extrabold sm:text-lg">
+                    {tText(
+                      lang,
+                      'Thách Đấu Bạn Bè Vượt Điểm Đề Này (Link 1-Click Không Cần Đăng Ký)',
+                      'Challenge Friends to Beat Your Score (1-Click Zero-Signup Link)',
+                    )}
+                  </h3>
+                  <div className="mt-1.5 font-mono text-sm tracking-widest">{emojiGrid}</div>
+                </div>
+
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(challengeUrl)
+                      setCopiedViralLink(true)
+                      window.setTimeout(() => setCopiedViralLink(false), 2400)
+                    }}
+                    className="btn-neon inline-flex min-h-[46px] items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-black"
+                  >
+                    <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {copiedViralLink
+                        ? tText(lang, 'Đã chép Link Thách Đấu!', 'Challenge Link Copied!')
+                        : tText(lang, 'Chép Link Thách Đấu 1-Click', 'Copy 1-Click Duel Link')}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(viralText)
+                      setCopiedViralText(true)
+                      window.setTimeout(() => setCopiedViralText(false), 2400)
+                    }}
+                    className="btn-tactile inline-flex min-h-[46px] items-center gap-2 rounded-2xl border border-cyan-400/35 bg-white/10 px-4 py-2.5 text-xs font-extrabold text-cyan-100 hover:bg-white/20"
+                  >
+                    <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {copiedViralText
+                        ? tText(lang, 'Đã chép Bài Khoe Điểm!', 'Copied Share Card!')
+                        : tText(lang, 'Chép Bài Khoe Điểm (Zalo/TikTok)', 'Copy Emoji Share Card')}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadNeonScoreCardPng({
+                        playerName: myDisplayName,
+                        seed: shareSeed,
+                        score: myFinalScore,
+                        correctCount: myCorrectCount,
+                        totalRounds: activeMatch.totalRounds,
+                        accuracyPct,
+                        peakCombo,
+                        reflexBadge,
+                        rounds: activeMatch.rounds,
+                        isP1: Boolean(isP1),
+                        isBlitz: activeMatch.isDailyBlitz,
+                      })
+                    }
+                    className="btn-tactile inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 hover:bg-amber-300"
+                  >
+                    <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{tText(lang, 'Tải Thẻ Neon (.png)', 'Download Neon Card (.png)')}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )
+        })()}
 
         {/* Detailed Question-by-Question Pedagogical Review */}
         <div className="card-elevated rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
@@ -1561,7 +2002,25 @@ export function PvpArenaView({
             <span className="truncate text-emerald-700 dark:text-emerald-300">
               {activeMatch.deckTitle || `Đề ${activeMatch.deckCode || 'INFINITY'}`}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {activeMatch.isDailyBlitz && (
+                <span
+                  className={`font-hud inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-black tabular-nums ${
+                    blitzTimeLeft <= 15
+                      ? 'animate-pulse bg-rose-500 text-white'
+                      : 'bg-amber-400 text-slate-950'
+                  }`}
+                >
+                  <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>BLITZ {blitzTimeLeft}s</span>
+                </span>
+              )}
+              {activeMatch.challengeTarget && (
+                <span className="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-cyan-700 dark:text-cyan-300">
+                  🎯 {activeMatch.challengeTarget.challengerName}:{' '}
+                  {activeMatch.challengeTarget.targetScore.toLocaleString()} PTS
+                </span>
+              )}
               {liveStreak >= 2 && (
                 <span
                   key={liveStreak}
@@ -2289,6 +2748,109 @@ export function PvpArenaView({
           <span>{errorMsg}</span>
         </div>
       )}
+
+      {/* ===================================================================== */}
+      {/* INCOMING 1-CLICK VIRAL CHALLENGE BANNER (ZERO LOGIN FRICTION)         */}
+      {/* ===================================================================== */}
+      {incomingChallenge && (
+        <div className="hud-corners neon-ring flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-amber-400/45 bg-gradient-to-r from-[#0b132b] via-[#151136] to-[#0a182e] p-6 text-white shadow-2xl">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-0.5 font-hud text-[10px] font-black text-amber-300 uppercase">
+              <Swords className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>INCOMING CYBER DUEL CHALLENGE</span>
+            </div>
+            <h2 className="text-lg font-black sm:text-xl">
+              {tText(
+                lang,
+                `⚡ ${incomingChallenge.challengerName} thách đấu bạn vượt mốc ${incomingChallenge.targetScore.toLocaleString()} PTS!`,
+                `⚡ ${incomingChallenge.challengerName} challenged you to beat ${incomingChallenge.targetScore.toLocaleString()} PTS!`,
+              )}
+            </h2>
+            <p className="font-mono text-xs text-cyan-200">
+              SEED: <strong>{incomingChallenge.seed}</strong> • {incomingChallenge.count}{' '}
+              {tText(lang, 'câu', 'Qs')} • {incomingChallenge.mode} •{' '}
+              {tText(
+                lang,
+                'Vào thi ngay lập tức không cần đăng ký tài khoản!',
+                'Instant play — zero registration required!',
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={startingMatch}
+              onClick={() => void acceptIncomingChallenge(incomingChallenge)}
+              className="btn-neon inline-flex min-h-[48px] items-center gap-2 rounded-2xl px-6 py-3 text-xs font-black"
+            >
+              <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+              <span>{tText(lang, 'Chấp Nhận Thách Đấu Ngay', 'Accept Duel Immediately')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onClearChallenge?.()}
+              className="min-h-[48px] rounded-2xl border border-white/20 bg-white/10 px-4 py-3 text-xs font-bold text-slate-200 hover:bg-white/20"
+            >
+              {tText(lang, 'Bỏ qua', 'Dismiss')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* DAILY CYBER BLITZ 90s — WORDLE-STYLE GLOBAL REFLEX CHALLENGE          */}
+      {/* ===================================================================== */}
+      <div className="card-elevated hud-corners flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-amber-400/35 bg-gradient-to-r from-amber-50/90 via-white to-cyan-50/80 p-5 dark:border-amber-400/30 dark:from-[#12162f] dark:via-[#0b1328] dark:to-[#0f1c36]">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-500 dark:text-amber-300">
+            <Timer className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-hud text-xs font-black tracking-wider text-amber-600 uppercase dark:text-amber-300">
+                DAILY CYBER BLITZ 90s
+              </span>
+              <span className="rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
+                {todayBlitzMeta.seed}
+              </span>
+            </div>
+            <p className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {tText(
+                lang,
+                'Mỗi ngày 1 đề 7 câu đồng nhất toàn server trong tổng 90 giây (thưởng +35 PTS cho mỗi giây còn dư). Xuất thẻ Neon khoe điểm kiểu Wordle!',
+                'One global 7-question daily seed in 90 total seconds (+35 PTS Overclock bonus per second left). Export your spoiler-free Neon Scorecard!',
+              )}
+            </p>
+            {todayBlitzRecord && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-extrabold">
+                <span className="font-hud rounded-lg bg-emerald-500/15 px-2.5 py-0.5 text-emerald-700 dark:text-emerald-300">
+                  Kỷ lục hôm nay: {todayBlitzRecord.bestScore.toLocaleString()} PTS (
+                  {todayBlitzRecord.correctCount}/{todayBlitzRecord.totalRounds})
+                </span>
+                <span>{todayBlitzRecord.emojiGrid}</span>
+                <span className="text-cyan-600 dark:text-cyan-300">
+                  • {todayBlitzRecord.reflexBadge}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={startingMatch}
+          onClick={() => void launchDailyBlitz()}
+          className="btn-neon inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-2xl px-5 py-3 text-xs font-black"
+        >
+          <Zap className="h-4 w-4 fill-current" aria-hidden="true" />
+          <span>
+            {todayBlitzRecord
+              ? tText(lang, 'Phá Kỷ Lục Blitz Hôm Nay', 'Beat Today’s Blitz Record')
+              : tText(lang, 'Vào Đua Daily Blitz 90s', 'Start Daily Blitz 90s')}
+          </span>
+        </button>
+      </div>
 
       {/* ===================================================================== */}
       {/* MAIN INFINITE FORGE CONSOLE + PIN ROOM JOIN                           */}

@@ -236,7 +236,7 @@ export interface UserState {
 
 export type PvpSkill = 'VOCABULARY' | 'GRAMMAR' | 'LISTENING' | 'WRITING'
 export type PvpMode = 'MIXED' | PvpSkill
-export type PvpRoundCount = 10 | 15 | 30 | 50
+export type PvpRoundCount = 7 | 10 | 15 | 30 | 50
 
 export interface LearnedScope {
   maxStage: number
@@ -307,6 +307,11 @@ export interface PvpMatchView {
   totalRounds: number
   vsBot: boolean
   isLocalGuestMatch?: boolean
+  isDailyBlitz?: boolean
+  challengeTarget?: {
+    challengerName: string
+    targetScore: number
+  }
   viewerRole: 'P1' | 'P2'
   player1Id: number
   player1Name: string

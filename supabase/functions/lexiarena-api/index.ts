@@ -471,7 +471,7 @@ async function getForgeCardsCached(): Promise<ForgeCard[]> {
   return cards;
 }
 
-const ALLOWED_FORGE_COUNTS = new Set([10, 15, 30, 50]);
+const ALLOWED_FORGE_COUNTS = new Set([7, 10, 15, 30, 50]);
 const VALID_FORGE_SKILLS = new Set(["MIXED", "VOCABULARY", "GRAMMAR", "LISTENING", "WRITING"]);
 const VALID_FORGE_TYPES = new Set([
   "ALL",
@@ -785,7 +785,7 @@ Deno.serve(async (req: Request) => {
         .select("id", { count: "exact", head: true });
       return jsonResp({
         service: "LexiArena Cloud API",
-        version: "4.0.0",
+        version: "5.0.0",
         status: "UP",
         database: "Supabase PostgreSQL (ap-southeast-1 Singapore)",
         usersCount: usersCount ?? 0,

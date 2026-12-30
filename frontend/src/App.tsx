@@ -74,6 +74,10 @@ import {
   getAuthToken,
   setAuthToken,
 } from './utils/api'
+import {
+  type IncomingChallengePayload,
+  parseChallengeFromUrl,
+} from './utils/shareCard'
 import { computeNextCardProgress, createInitialCardProgress } from './utils/srs'
 import {
   applyStudyReward,
@@ -91,11 +95,20 @@ function detectAdminPath(): boolean {
 export function App() {
   const [state, setState] = useState<UserState>(() => loadUserState())
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => detectAdminPath())
-  const [activeTab, setActiveTab] = useState<AppTab>('roadmap')
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    if (typeof window !== 'undefined' && parseChallengeFromUrl(window.location.search)) {
+      return 'pvp'
+    }
+    return 'roadmap'
+  })
   const [pendingDeckId, setPendingDeckId] = useState<string | null>(null)
   const [pendingLessonId, setPendingLessonId] = useState<string | null>(null)
   const [pendingPvpBand, setPendingPvpBand] = useState<string | null>(null)
   const [pendingPvpStage, setPendingPvpStage] = useState<number | null>(null)
+  const [pendingDailyBlitz, setPendingDailyBlitz] = useState<boolean>(false)
+  const [incomingChallenge, setIncomingChallenge] = useState<IncomingChallengePayload | null>(() =>
+    typeof window !== 'undefined' ? parseChallengeFromUrl(window.location.search) : null,
+  )
 
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | 'forgot' | null>(null)
@@ -857,7 +870,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setAuthModalMode('login')}
-                    className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                    className="btn-neon inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold"
                   >
                     <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{tText(lang, 'Đăng nhập', 'Sign In')}</span>
@@ -937,6 +950,10 @@ export function App() {
                     setPendingPvpStage(stageOrder ?? null)
                     setActiveTab('pvp')
                   }}
+                  onOpenDailyBlitz={() => {
+                    setPendingDailyBlitz(true)
+                    setActiveTab('pvp')
+                  }}
                   onClaimChest={handleClaimChest}
                   onFinishPlacement={handleFinishPlacement}
                 />
@@ -976,6 +993,15 @@ export function App() {
                   learnedScope={learnedScope}
                   initialBandFilter={pendingPvpBand}
                   initialStageOrder={pendingPvpStage}
+                  autoStartDailyBlitz={pendingDailyBlitz}
+                  incomingChallenge={incomingChallenge}
+                  onClearDailyBlitz={() => setPendingDailyBlitz(false)}
+                  onClearChallenge={() => {
+                    setIncomingChallenge(null)
+                    if (typeof window !== 'undefined' && window.location.search) {
+                      window.history.replaceState({}, '', window.location.pathname)
+                    }
+                  }}
                   onClearInitialFilter={() => {
                     setPendingPvpBand(null)
                     setPendingPvpStage(null)

@@ -1,6 +1,7 @@
 import type { StudyLogEntry, UserState } from '../types'
 
 const STORAGE_KEY = 'lexiarena_web_state_v2'
+const CYBER_DARK_MIGRATION_KEY = 'lexiarena_cyber_dark_v5'
 
 export function getDateKey(date: Date = new Date()): string {
   const y = date.getFullYear()
@@ -79,11 +80,16 @@ export function loadUserState(): UserState {
     if (!raw) return createDefaultUserState()
     const parsed = JSON.parse(raw) as Partial<UserState>
     const def = createDefaultUserState()
+    const mergedSettings = { ...def.settings, ...(parsed.settings ?? {}) }
+    if (!window.localStorage.getItem(CYBER_DARK_MIGRATION_KEY)) {
+      mergedSettings.theme = 'dark'
+      window.localStorage.setItem(CYBER_DARK_MIGRATION_KEY, '1')
+    }
     return {
       ...def,
       ...parsed,
       profile: { ...def.profile, ...(parsed.profile ?? {}) },
-      settings: { ...def.settings, ...(parsed.settings ?? {}) },
+      settings: mergedSettings,
       stats: { ...def.stats, ...(parsed.stats ?? {}) },
     }
   } catch {

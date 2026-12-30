@@ -385,7 +385,7 @@ export async function apiUpsertCardProgress(payload: {
 // ============================================================================
 export interface PvpForgeRequest {
   seed?: string
-  count: 10 | 15 | 30 | 50
+  count: 7 | 10 | 15 | 30 | 50
   scopeStage?: number | null
   maxStage?: number
   mode: PvpMode
@@ -563,6 +563,8 @@ export interface AdminOverviewData {
     id: number
     roomPin: string
     mode: string
+    deckCode?: string | null
+    deckTitle?: string | null
     status: string
     player1Name: string
     player1Score: number
